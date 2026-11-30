@@ -119,16 +119,22 @@ def find_config_files(payload: dict) -> str:
 
     ignored_dirs = {".git", "node_modules", ".venv", "__pycache__", ".stryker"}
     non_config_exts = (".md", ".markdown", ".txt", ".rst")
-    glob_hits = []
+    glob_hits = [
+        os.path.relpath(os.path.join(root, name), cwd)
+        for root, _dirs, files in walk_respecting_gitignore(cwd, ignored_dirs)
+        for name in files
+        if "config" in name.lower() and not name.lower().endswith(non_config_exts)
+    ]
     docker_hits = []
-    for root, _dirs, files in walk_respecting_gitignore(cwd, ignored_dirs):
+    # why: Docker files matter even when gitignored (local compose overrides)
+    for root, dirs, files in os.walk(cwd):
+        dirs[:] = [d for d in dirs if d not in ignored_dirs]
         for name in files:
             lname = name.lower()
-            if "config" in lname and not lname.endswith(non_config_exts):
-                glob_hits.append(os.path.relpath(os.path.join(root, name), cwd))
             if (
-                lname == "dockerfile"
+                lname.endswith("dockerfile")
                 or lname.startswith("dockerfile.")
+                or lname.endswith(("docker-compose.yml", "docker-compose.yaml"))
                 or (
                     lname.startswith("docker-compose")
                     and lname.endswith((".yml", ".yaml"))

@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+import subprocess
 
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
 import start_context
@@ -214,3 +215,55 @@ def test_prompt_submit_off_cycle_emits_only_precedence(
     context = run_main(monkeypatch, tmp_path, capsys, "UserPromptSubmit")
     assert context == start_context.PRECEDENCE_NOTICE
     assert "AGENTS.md rules" in context and "override" in context
+
+
+def test_docker_files_with_any_prefix_found_in_any_subfolder(tmp_path: Path) -> None:
+    """Prefixed Dockerfiles and compose files are listed from nested folders."""
+    nested = tmp_path / "a" / "b"
+    nested.mkdir(parents=True)
+    for name in (
+        "api.Dockerfile",
+        "Dockerfile",
+        "Dockerfile.dev",
+        "dev.docker-compose.yml",
+        "prod-docker-compose.yaml",
+        "docker-compose.override.yml",
+        "docker-compose.json",
+        "notadockerfile.txt",
+    ):
+        (nested / name).write_text("", encoding="utf-8")
+
+    text = start_context.find_config_files({"cwd": str(tmp_path)})
+
+    for name in (
+        "api.Dockerfile",
+        "Dockerfile",
+        "Dockerfile.dev",
+        "dev.docker-compose.yml",
+        "prod-docker-compose.yaml",
+        "docker-compose.override.yml",
+    ):
+        assert f"`a/b/{name}`" in text
+    assert "docker-compose.json" not in text
+    assert "notadockerfile.txt" not in text
+
+
+def test_docker_files_listed_even_when_gitignored(tmp_path: Path) -> None:
+    """Gitignored Docker files still show; gitignored config files do not."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text(
+        "ignored/\nlocal.Dockerfile\nsecret.config.json\n", encoding="utf-8"
+    )
+    (tmp_path / "ignored").mkdir()
+    (tmp_path / "ignored" / "docker-compose.yml").write_text("", encoding="utf-8")
+    (tmp_path / "local.Dockerfile").write_text("", encoding="utf-8")
+    (tmp_path / "secret.config.json").write_text("", encoding="utf-8")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "Dockerfile").write_text("", encoding="utf-8")
+
+    text = start_context.find_config_files({"cwd": str(tmp_path)})
+
+    assert "`ignored/docker-compose.yml`" in text
+    assert "`local.Dockerfile`" in text
+    assert "secret.config.json" not in text
+    assert "node_modules" not in text
