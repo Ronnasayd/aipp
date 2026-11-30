@@ -1,0 +1,5 @@
+{
+  "name": "code-exec",
+  "version": "0.1.0",
+  "description": "execute_code tool: run Python that calls this session's MCP servers through call_mcp_tool; only printed output returns."
+}

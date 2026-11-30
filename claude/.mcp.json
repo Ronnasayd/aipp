@@ -56,7 +56,9 @@
         "--catalog",
         "${MCP_MANAGER_CATALOG}",
         "--transport",
-        "stdio"
+        "stdio",
+        "--sandbox",
+        "bwrap"
       ],
       "type": "stdio",
       "alwaysLoad": true
