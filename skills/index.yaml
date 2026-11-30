@@ -987,6 +987,14 @@ skills:
     make it 'shorter but still effective', 'more direct', 'use tables/lists/graphs',
     'split into reference files', or 'compress this skill'.
 - name:
+  - dev-integration-env
+  description: Create a Docker Compose dev environment that runs several git repos
+    together (for example backend plus frontend) with live-reload source mounts and
+    the right .env files, for integration and end-to-end flow tests. Use when user
+    says "integration dev environment", "run backend with frontend", "dev docker compose
+    for these repos", "spin up the full stack locally", "test the whole flow with
+    docker", "criar ambiente de integração", or gives git remote URLs to run together.
+- name:
   - extract-software-requirements
   description: Extract and consolidate software requirements from a project's Claude
     Code session transcripts, git commit history, and spec or PRD markdown files into

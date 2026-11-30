@@ -337,6 +337,10 @@
     "skill_md": "design-image-diff/SKILL.md",
     "files": []
   },
+  "dev-integration-env": {
+    "skill_md": "dev-integration-env/SKILL.md",
+    "files": ["references/patterns.md"]
+  },
   "document-summarizer": {
     "skill_md": "document-summarizer/SKILL.md",
     "files": []
