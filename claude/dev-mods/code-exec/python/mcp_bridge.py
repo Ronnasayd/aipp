@@ -4,6 +4,7 @@ import atexit
 import functools
 import itertools
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -24,8 +25,21 @@ class McpToolError(RuntimeError):
 
 
 @functools.cache
+def _get_token() -> str:
+    # why: the mod answers only marker lines that carry this per-run token, so
+    # untrusted data the code prints cannot forge a request.
+    token = os.environ.get("CODE_EXEC_TOKEN")
+    if not token:
+        raise McpToolError(
+            "CODE_EXEC_TOKEN is not set: run the code through the code-exec mod"
+        )
+    return token
+
+
+@functools.cache
 def _get_resp_dir() -> Path:
-    path = Path(tempfile.mkdtemp(prefix="code-exec-"))
+    # invariant: the mod writes only under a dir named code-exec-<token>-*.
+    path = Path(tempfile.mkdtemp(prefix=f"code-exec-{_get_token()}-"))
     atexit.register(shutil.rmtree, path, True)
     return path
 
@@ -56,7 +70,7 @@ def _send(request: dict[str, Json]) -> None:
     stdout = sys.__stdout__
     if stdout is None:
         raise McpToolError("stdout is closed: the code-exec mod cannot be reached")
-    stdout.write(MARK + json.dumps(request) + "\n")
+    stdout.write(f"{MARK}{_get_token()} {json.dumps(request)}\n")
     stdout.flush()
 
 

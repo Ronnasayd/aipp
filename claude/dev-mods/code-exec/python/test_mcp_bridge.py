@@ -7,7 +7,8 @@ import sys
 from typing import NamedTuple
 
 HERE = Path(__file__).parent
-MARK = "\x1eMCP "
+TOKEN = "tok123"
+MARK = f"\x1eMCP {TOKEN} "
 
 
 class Run(NamedTuple):
@@ -29,7 +30,7 @@ def run(code: str, answer: Callable[[dict], dict]) -> Run:
     Returns:
         The visible stdout, the requests seen, the exit code and stderr.
     """
-    env = {**os.environ, "PYTHONPATH": str(HERE)}
+    env = {**os.environ, "PYTHONPATH": str(HERE), "CODE_EXEC_TOKEN": TOKEN}
     with subprocess.Popen(
         [sys.executable, "-"],
         stdin=subprocess.PIPE,
@@ -186,4 +187,27 @@ def test_closed_stdout_raises_mcp_tool_error():
         lambda req: text("ok"),
     )
     assert r.out.startswith("caught stdout is closed")
+    assert r.requests == []
+
+
+def test_response_dir_is_named_after_the_run_token():
+    r = run(
+        "from mcp_bridge import call_mcp_tool\ncall_mcp_tool('s', 't')\n",
+        lambda req: text("ok"),
+    )
+    assert Path(r.requests[0]["resp"]).parent.name.startswith(f"code-exec-{TOKEN}-")
+
+
+def test_missing_token_raises_mcp_tool_error():
+    r = run(
+        "import os\n"
+        "del os.environ['CODE_EXEC_TOKEN']\n"
+        "from mcp_bridge import call_mcp_tool, McpToolError\n"
+        "try:\n"
+        "    call_mcp_tool('s', 't')\n"
+        "except McpToolError as e:\n"
+        "    print('caught', e)\n",
+        lambda req: text("ok"),
+    )
+    assert r.out.startswith("caught CODE_EXEC_TOKEN is not set")
     assert r.requests == []

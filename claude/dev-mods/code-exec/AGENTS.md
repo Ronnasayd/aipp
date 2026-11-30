@@ -17,13 +17,19 @@ it raises `McpToolError` when the server reports an error.
 
 ## How it works
 
-1. The hook runs `python3 -` (`$.process.spawn`), the code on stdin and
-   `PYTHONPATH=<mod>/python` so `mcp_bridge` imports.
-2. `call_mcp_tool` writes one stdout line: `\x1eMCP {"server","tool","args","resp"}`.
-   `resp` is a file in a temp dir that the Python side owns and deletes at exit.
-3. The hook reads the line, calls `$.mcp.call`, writes the result to `resp`, then an
-   empty `resp.done`. Python waits on `.done`, so it never reads a half-written file.
-4. Marker lines are cut from stdout; the rest (plus stderr, after `--- stderr ---`) is
+1. The hook runs `python3 -` (`$.process.spawn`), the code on stdin,
+   `PYTHONPATH=<mod>/python` so `mcp_bridge` imports, and `CODE_EXEC_TOKEN`, a random
+   token new for each run.
+2. `call_mcp_tool` writes one stdout line:
+   `\x1eMCP <token> {"server","tool","args","resp"}`. `resp` is `<n>.json` in a temp dir
+   named `code-exec-<token>-*` that the Python side owns and deletes at exit.
+3. The hook answers a line only if it carries the run's token, parses as JSON, and its
+   `resp` is `<n>.json` in a `code-exec-<token>-*` dir. Any other line is plain output.
+   This stops data the code prints (issue bodies, web pages) from forging a request or
+   choosing where the hook writes.
+4. The hook calls `$.mcp.call`, writes the result to `resp`, then an empty `resp.done`.
+   Python waits on `.done`, so it never reads a half-written file.
+5. Request lines are cut from stdout; the rest (plus stderr, after `--- stderr ---`) is
    the tool result. A non-zero exit or a timeout is returned as a deny, with the output.
 
 Why files for the answer: `$.process.spawn` closes stdin after the first write, and a

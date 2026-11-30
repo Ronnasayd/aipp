@@ -14,7 +14,14 @@ type BridgeRequest = {
   resp: string;
 };
 
-type Output = { stdout: string; stderr: string; pending: string };
+type Output = {
+  stdout: string;
+  stderr: string;
+  pending: string;
+  token: string;
+};
+
+const RESP_FILE = /^\d+\.json$/;
 
 const DESCRIPTION = [
   "Run Python code that calls this session's MCP servers; only what the code prints comes back.",
@@ -26,8 +33,27 @@ const DESCRIPTION = [
   "McpToolError when the server reports an error. Load a tool's schema before calling it."
 ].join(" ");
 
-async function answerRequest($: EngineInterface, line: string): Promise<void> {
-  const req = JSON.parse(line) as BridgeRequest;
+// why: printed data is untrusted; a request counts only if it parses and its
+// resp sits in this run's response dir (code-exec-<token>-*), so it cannot
+// pick an arbitrary path to write.
+function parseRequest(json: string, token: string): BridgeRequest | null {
+  let req: BridgeRequest;
+  try {
+    req = JSON.parse(json) as BridgeRequest;
+  } catch {
+    return null;
+  }
+  const parts = typeof req?.resp === "string" ? req.resp.split("/") : [];
+  const [dir = "", file = ""] = parts.slice(-2);
+  const inRunDir =
+    dir.startsWith(`code-exec-${token}-`) && RESP_FILE.test(file);
+  return inRunDir ? req : null;
+}
+
+async function answerRequest(
+  $: EngineInterface,
+  req: BridgeRequest
+): Promise<void> {
   let result: McpToolResult;
   try {
     result = await $.mcp.call(req.server, req.tool, req.args);
@@ -42,14 +68,19 @@ async function answerRequest($: EngineInterface, line: string): Promise<void> {
 async function consumeStdout($: EngineInterface, text: string, out: Output) {
   const lines = (out.pending + text).split("\n");
   out.pending = lines.pop()!;
+  const mark = `${MARK}${out.token} `;
   for (const line of lines) {
-    const idx = line.indexOf(MARK);
-    if (idx === -1) {
+    const idx = line.indexOf(mark);
+    const req =
+      idx === -1
+        ? null
+        : parseRequest(line.slice(idx + mark.length), out.token);
+    if (!req) {
       out.stdout += `${line}\n`;
       continue;
     }
     out.stdout += line.slice(0, idx);
-    await answerRequest($, line.slice(idx + MARK.length));
+    await answerRequest($, req);
   }
 }
 
@@ -92,12 +123,13 @@ export const register: Register = (on) => {
     }
 
     const { CLAUDE_PLUGIN_ROOT: root } = await $.process.hookEnv();
+    const token = crypto.randomUUID().replaceAll("-", "");
     const stream = $.process.spawn({
       argv: ["python3", "-"],
-      env: { PYTHONPATH: `${root}/python` },
+      env: { PYTHONPATH: `${root}/python`, CODE_EXEC_TOKEN: token },
       input: code
     });
-    const out: Output = { stdout: "", stderr: "", pending: "" };
+    const out: Output = { stdout: "", stderr: "", pending: "", token };
     const stop = new AbortController();
     const deadline = $.clock
       .sleep(timeout_s * MS_PER_S, { signal: stop.signal })
