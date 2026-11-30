@@ -125,10 +125,24 @@ def find_config_files(payload: dict) -> str:
         for name in files
         if "config" in name.lower() and not name.lower().endswith(non_config_exts)
     ]
+    # why: build/vendor output trees are slow to walk and hold third-party Dockerfiles
+    docker_ignored_dirs = ignored_dirs | {
+        "dist",
+        "build",
+        "target",
+        ".next",
+        "venv",
+        "env",
+        "vendor",
+        "site-packages",
+        ".tox",
+        ".mypy_cache",
+        ".pytest_cache",
+    }
     docker_hits = []
     # why: Docker files matter even when gitignored (local compose overrides)
     for root, dirs, files in os.walk(cwd):
-        dirs[:] = [d for d in dirs if d not in ignored_dirs]
+        dirs[:] = [d for d in dirs if d not in docker_ignored_dirs]
         for name in files:
             lname = name.lower()
             if (

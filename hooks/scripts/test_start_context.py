@@ -267,3 +267,20 @@ def test_docker_files_listed_even_when_gitignored(tmp_path: Path) -> None:
     assert "`local.Dockerfile`" in text
     assert "secret.config.json" not in text
     assert "node_modules" not in text
+
+
+@pytest.mark.parametrize(
+    "heavy_dir", ["dist", "build", "target", ".next", "venv", "env", "vendor"]
+)
+def test_docker_walk_skips_build_and_vendor_dirs(
+    tmp_path: Path, heavy_dir: str
+) -> None:
+    """Build/vendor trees are not scanned for Docker files."""
+    (tmp_path / heavy_dir / "pkg").mkdir(parents=True)
+    (tmp_path / heavy_dir / "pkg" / "Dockerfile").write_text("", encoding="utf-8")
+    (tmp_path / "Dockerfile").write_text("", encoding="utf-8")
+
+    text = start_context.find_config_files({"cwd": str(tmp_path)})
+
+    assert "`Dockerfile`" in text
+    assert heavy_dir not in text
