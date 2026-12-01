@@ -92,7 +92,7 @@ pydantic_core==2.33.2
 PyDispatcher==2.0.7
 pyee==13.0.0
 pyenchant==3.2.2
-Pygments==2.19.2
+Pygments==2.20.0
 pylsqpack==0.3.22
 pymongo==4.16.0
 pyOpenSSL==25.1.0
