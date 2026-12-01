@@ -61,7 +61,7 @@ lxml==6.0.1
 markdownify==1.2.0
 MarkupSafe==3.0.2
 mcp==1.12.4
-mitmproxy==12.1.2
+mitmproxy==12.2.2
 mitmproxy_linux==0.12.7
 mitmproxy_rs==0.12.7
 mmh3==5.2.0
