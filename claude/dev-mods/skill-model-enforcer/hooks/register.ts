@@ -1,4 +1,9 @@
-import type { EngineInterface, Register, TurnStepInput } from "claude-code";
+import type {
+  EngineInterface,
+  Register,
+  TurnStepInput,
+  TurnUsage
+} from "claude-code";
 
 // why: the statusline JSON only carries the session's model and effort, so a skill's override is
 // invisible there; scripts/statusline-command.sh reads this file by session_id.
@@ -9,14 +14,27 @@ const mirror = async (
   model: string,
   effort?: TurnStepInput["effort"],
   skill?: string,
-  fork?: true
+  fork?: true,
+  tokens?: number
 ) =>
   $.fs
     .write(
       servedFile(await $.session.id()),
-      JSON.stringify({ skill, model, effort, fork })
+      JSON.stringify({
+        skill,
+        model,
+        effort,
+        fork,
+        tokens: tokens || undefined
+      })
     )
     .catch(() => {});
+
+// why: every request re-sends the whole context, so cache reads would swamp what the skill itself spent
+const spent = (u: TurnUsage) =>
+  u.input_tokens + u.output_tokens + u.cache_creation_input_tokens;
+
+type Meter = { tokens?: number };
 
 type Level = Exclude<TurnStepInput["effort"], number | undefined>;
 
@@ -31,7 +49,7 @@ const readSessionEffort = async ($: EngineInterface) => {
   return isLevel(stored) ? stored : undefined;
 };
 
-type Pin = {
+type Pin = Meter & {
   loop: string;
   model?: string;
   effort?: Level;
@@ -60,7 +78,7 @@ export const register: Register = (on) => {
   // ponytail: one slot, so two forks started together may swap names; read agent.spawn if it proves to fire for them
   // invariant: a pending fork expires with its caller's turn, so a fork that never spawned cannot name a later subagent
   let pendingFork: { skill: string; loop: string } | undefined;
-  const forks = new Map<string, string>();
+  const forks = new Map<string, Meter & { skill: string }>();
 
   on("tool.call", { tool: "Skill" }, async ($, e, next) => {
     caller = e.agentId ?? MAIN;
@@ -130,31 +148,50 @@ export const register: Register = (on) => {
   on("turn.step", async function* ($, e, next) {
     const loop = e.agentId ?? MAIN;
     const pin = top(loop);
+    // invariant: the meter is the entry whose skill the served file names, so its tokens match the name shown
+    const metered = async function* (
+      input: TurnStepInput,
+      show?: (tokens?: number) => Promise<unknown>,
+      meter?: Meter
+    ) {
+      await show?.(meter?.tokens);
+      const result = yield* next(input);
+      if (meter && result.usage) {
+        meter.tokens = (meter.tokens ?? 0) + spent(result.usage);
+        await show?.(meter.tokens);
+      }
+      return result;
+    };
     if (loop !== MAIN) {
       if (pendingFork && !seen.has(loop) && !forks.has(loop)) {
-        forks.set(loop, pendingFork.skill);
+        forks.set(loop, { skill: pendingFork.skill });
         pendingFork = undefined;
       }
       const model = pin?.model ?? e.model;
       const effort = pin?.effort ?? (isLevel(e.effort) ? e.effort : undefined);
       seen.set(loop, { model, effort });
       const fork = forks.get(loop);
-      if (fork) await mirror($, model, effort, pin?.skill ?? fork, true);
-      if (!pin) return yield* next(e);
-      if (!fork) await mirror($, model, pin.effort ?? e.effort, pin.skill);
-      return yield* next({
-        ...e,
-        model,
-        ...(pin.effort && { effort: pin.effort })
-      });
+      const show = fork
+        ? (t?: number) =>
+            mirror($, model, effort, pin?.skill ?? fork.skill, true, t)
+        : pin &&
+          ((t?: number) =>
+            mirror($, model, pin.effort ?? e.effort, pin.skill, undefined, t));
+      const input = pin
+        ? { ...e, model, ...(pin.effort && { effort: pin.effort }) }
+        : e;
+      return yield* metered(input, show, pin ?? fork);
     }
     // hazard: a typed /skill reaches this step with the engine's own override on e, so a refusal must undo it
     const model =
       pin?.model ?? (pin?.refused ? await $.session.model() : e.model);
     const effort =
       pin?.effort ?? (pin?.refused ? await readSessionEffort($) : undefined);
-    await mirror($, model, effort ?? e.effort, pin?.skill);
-    return yield* next({ ...e, model, ...(effort && { effort }) });
+    return yield* metered(
+      { ...e, model, ...(effort && { effort }) },
+      (t) => mirror($, model, effort ?? e.effort, pin?.skill, undefined, t),
+      pin
+    );
   });
 
   on("turn.complete", async ($, e, next) => {
@@ -173,7 +210,9 @@ export const register: Register = (on) => {
         $,
         shown?.model ?? (await $.session.model()),
         shown?.effort,
-        shown?.skill
+        shown?.skill,
+        undefined,
+        shown?.tokens
       );
     }
     return next(e);

@@ -554,6 +554,8 @@ if [ -n "$session_id" ]; then
             served_icon="$ICON_MODEL"
             [ -n "$served_fork" ] && served_icon="$ICON_FORK"
             served_line="${C_LAVENDER}${served_icon} ${served_skill}(${served_model}${RESET}${served_effort_info}${C_LAVENDER})${RESET}"
+            served_tokens=$(jq -r '.tokens // empty' "$served_file" 2>/dev/null)
+            [ -n "$served_tokens" ] && served_line="${served_line}${C_LAVENDER} · $(fmt_k "$served_tokens") tok${RESET}"
         fi
         echo -e "$served_line"
     fi

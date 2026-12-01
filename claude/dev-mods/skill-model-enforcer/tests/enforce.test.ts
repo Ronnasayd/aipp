@@ -18,6 +18,7 @@ function engine($: Harness[0], on: Harness[1]) {
   };
   const stored: { effortLevel?: string } = { effortLevel: SESSION_EFFORT };
   const env: Record<string, string> = {};
+  const cost = { usage: null as Record<string, number | string> | null };
   on("env.get", (_, e) => ({ value: env[e.name] }));
   on("settings.read", () => ({ value: stored }) as never);
   on("tool.call", { tool: "AskUserQuestion" }, (_$, e) => {
@@ -44,7 +45,8 @@ function engine($: Harness[0], on: Harness[1]) {
       index: e.index,
       answer: "ok",
       toolUses: [],
-      stopReason: "end_turn"
+      stopReason: "end_turn",
+      usage: cost.usage
     } as never;
   });
   const skill = (
@@ -98,6 +100,7 @@ function engine($: Harness[0], on: Harness[1]) {
     applied,
     stored,
     env,
+    cost,
     skill,
     subagentSkill,
     step,
@@ -120,6 +123,82 @@ test("the served file follows the main loop's model and effort", async ($, on) =
 
   await complete();
   expect(served()).toEqual({ model: SESSION_MODEL });
+});
+
+const USAGE = {
+  input_tokens: 100,
+  output_tokens: 20,
+  cache_creation_input_tokens: 5,
+  cache_read_input_tokens: 9999,
+  model: "haiku"
+};
+
+test("the served file sums a skill's uncached tokens until its turn completes", async ($, on) => {
+  const { files, cost, skill, step, complete } = engine($, on);
+  const served = () => JSON.parse(files[SERVED_FILE]!);
+  cost.usage = USAGE;
+
+  await step(0);
+  expect(served().tokens).toBeUndefined();
+
+  await skill({ model: "haiku", effort: "low" });
+  await step(1);
+  expect(served().tokens).toBe(125);
+  await step(2);
+  expect(served()).toEqual({
+    skill: "probe",
+    model: "haiku",
+    effort: "low",
+    tokens: 250
+  });
+
+  await complete();
+  expect(served().tokens).toBeUndefined();
+});
+
+test("a step without usage adds no tokens and serves once", async ($, on) => {
+  const { files, served, skill, step } = engine($, on);
+
+  await skill({ model: "haiku" });
+  await step(0);
+
+  expect(JSON.parse(files[SERVED_FILE]!).tokens).toBeUndefined();
+  expect(served).toEqual(["haiku"]);
+});
+
+test("a subagent skill completing keeps the main skill's tokens", async ($, on) => {
+  const { files, cost, skill, subagentSkill, step, complete } = engine($, on);
+  cost.usage = USAGE;
+
+  await skill({ model: "haiku" });
+  await step(0);
+  cost.usage = null;
+  await step(0, "agent-1");
+  await subagentSkill("agent-1", { model: "sonnet" });
+  await step(1, "agent-1");
+  await complete("agent-1");
+
+  expect(JSON.parse(files[SERVED_FILE]!)).toEqual({
+    skill: "probe",
+    model: "haiku",
+    tokens: 125
+  });
+});
+
+test("the served file sums a forked skill's subagent tokens", async ($, on) => {
+  const { files, cost, applied, skill, step } = engine($, on);
+  cost.usage = USAGE;
+
+  await skill({ model: "haiku", context: "fork" });
+  Object.assign(applied, { model: "haiku" });
+  await step(0, "fork-1");
+  await step(1, "fork-1");
+
+  expect(JSON.parse(files[SERVED_FILE]!)).toMatchObject({
+    skill: "probe",
+    fork: true,
+    tokens: 250
+  });
 });
 
 test("a subagent's steps and completion leave the served file alone", async ($, on) => {
