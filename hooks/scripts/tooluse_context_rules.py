@@ -6,18 +6,41 @@ a fixed set of fields (event/tool_name/tool_input/...) — add whatever check
 you need directly in the rule's `match` lambda/function.
 """
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 import json
 from os import path
 import re
 import sys
+from typing import NotRequired, TypedDict
 
 script_dir = path.dirname(path.abspath(__file__))
 if script_dir not in sys.path:
     sys.path.append(script_dir)
-from utils import get_by_key, get_hooks_logger, minify_markdown  # noqa: E402
+from utils import (  # noqa: E402
+    autonomous_mode,
+    get_by_key,
+    get_hooks_logger,
+    minify_markdown,
+)
 
 LOG = get_hooks_logger("ToolUseContextRules")
+
+AUTONOMOUS_ASK_DENIED = (
+    "AUTONOMOUS MODE ACTIVE (AIPP_AUTONOMOUS=1): no human is attached, so "
+    "AskUserQuestion is denied. Do not ask the user in any form (tools, "
+    "grilling, plain-text questions). Pick the most reasonable default, state "
+    "the assumption in one line, and continue. Truly blocked (missing "
+    "credential, unreachable service) -> stop and report BLOCKED / TRIED / NEED."
+)
+
+
+class Rule(TypedDict):
+    """A context rule: inject additionalContext (and optionally deny) on match."""
+
+    name: str
+    match: Callable[[dict], bool]
+    additionalContext: str
+    deny: NotRequired[bool]
 
 
 def read_file(filepath: str) -> str:
@@ -66,9 +89,19 @@ def tool_input_matches(payload: dict, pattern: re.Pattern) -> bool:
     return any(pattern.search(v) for v in iter_string_values(tool_input))
 
 
-# Add new rules here. Each rule: a name, and a `match(payload)` predicate that
-# decides whether `additionalContext` gets injected for this hook call.
-RULES = [
+# invariant: one matched `deny` rule denies the whole call; Claude Code honors
+# permissionDecision only on PreToolUse, so `deny` rules must match only there.
+RULES: list[Rule] = [
+    {
+        "name": "autonomous-mode-deny-ask-user-question",
+        "match": lambda payload: (
+            autonomous_mode()
+            and get_by_key(payload, "hook_event_name") == "PreToolUse"
+            and get_by_key(payload, "tool_name") == "AskUserQuestion"
+        ),
+        "deny": True,
+        "additionalContext": AUTONOMOUS_ASK_DENIED,
+    },
     {
         "name": "plan-mode-ask-user-question-grilling",
         "match": lambda payload: (
@@ -108,12 +141,15 @@ def main() -> None:
     contexts = [rule["additionalContext"] for rule in matched]
     LOG.debug("Matched rules: %s", [r["name"] for r in matched])
 
-    output = {
-        "hookSpecificOutput": {
-            "hookEventName": hook_event_name,
-            "additionalContext": minify_markdown("\n\n".join(contexts)),
-        }
+    hook_output = {
+        "hookEventName": hook_event_name,
+        "additionalContext": minify_markdown("\n\n".join(contexts)),
     }
+    denials = [rule["additionalContext"] for rule in matched if rule.get("deny")]
+    if denials:
+        hook_output["permissionDecision"] = "deny"
+        hook_output["permissionDecisionReason"] = " ".join(denials)
+    output = {"hookSpecificOutput": hook_output}
     output_json = json.dumps(output, ensure_ascii=False)
     LOG.debug("[additionalContext]: %s", output_json)
     sys.stdout.write(output_json + "\n")
