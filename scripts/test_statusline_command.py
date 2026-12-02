@@ -248,3 +248,51 @@ def test_cost_shows_max_single_request_cost(tmp_path):
     Path(f"/tmp/claude-statusline-cost-{session}").unlink(missing_ok=True)
     assert "(+$0.200 / " in plain
     assert "\u22a4$1.000 / ↓3)" in plain
+
+
+def test_tok_shows_last_call_uncached_tokens_with_mean_and_max(tmp_path):
+    session = f"test-{uuid.uuid4()}"
+    # why: per-call totals (input + cache_creation + output) are 2000, 8000, 500,
+    # so mean 3500 and max 8000; the repeated last payload is a re-render with no new
+    # API call and the all-zero first render comes before any call, so neither counts
+    calls = [
+        (0, 0, 0, 0),
+        (100, 1400, 0, 500),
+        (50, 0, 20000, 7950),
+        (10, 290, 30000, 200),
+        (10, 290, 30000, 200),
+    ]
+    plain = ""
+    for i, (fresh, created, read, out) in enumerate(calls):
+        usage = {
+            "input_tokens": fresh,
+            "cache_creation_input_tokens": created,
+            "cache_read_input_tokens": read,
+            "output_tokens": out,
+        }
+        extra = {"session_id": session, "context_window": {"current_usage": usage}}
+        run_dir = tmp_path / str(i)
+        run_dir.mkdir()
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(run_dir, {}, extra=extra))
+    Path(f"/tmp/claude-statusline-tok-{session}").unlink(missing_ok=True)
+    assert (
+        "tok(in:300 out:200 / \N{GREEK SMALL LETTER MU}3k / \N{DOWN TACK}8k)" in plain
+    )
+
+
+def test_duration_shown_on_first_line(tmp_path):
+    output = run_statusline(tmp_path, {}, extra={"cost": {"total_duration_ms": 6000}})
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", output).splitlines()
+    assert "00:06" in lines[0]
+    assert "00:06" not in "\n".join(lines[1:])
+
+
+def test_cache_ttl_shown_on_first_line_after_duration(tmp_path):
+    extra = {
+        "cost": {"total_duration_ms": 6000},
+        "prompt_cache": {"warm": True, "expires_at": int(time.time()) + 290},
+    }
+    output = run_statusline(tmp_path, {}, extra=extra)
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", output).splitlines()
+    assert re.search(r"00:06.*\d:\d\d", lines[0])
+    assert not re.search(r"\b\d:\d\d\b", "\n".join(lines[1:]))
