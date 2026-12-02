@@ -34,6 +34,7 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_DURATION=$'\U000F0954'
     ICON_SESSION=$'\U000025B2'
     ICON_MEAN=$'\U000003BC'
+    ICON_MAX=$'\u22A4'
     ICON_READONLY=$'\U0000F023'
     ICON_AUTONOMOUS=$'\U0000F135'
     ICON_TASK=$'\U0000F0AE'
@@ -50,7 +51,7 @@ else
     ICON_PYTHON="🐍" ICON_GO="🐹" ICON_EFFORT="🧠" ICON_JAIL="🔒" ICON_CAVEMAN="🦴" ICON_TOOLS="⚙" ICON_WRENCH="🔧"
     ICON_EMAIL="📧" ICON_SERENA="🧭" ICON_MEMORY="💾" ICON_RAGRAT="🐀" ICON_COST="💰"
     ICON_WEEK="📅" ICON_FOLDER="📁" ICON_BRANCH="🌿" ICON_MODEL="🤖" ICON_CTX="📚"
-    ICON_CACHE="📦" ICON_TOKEN="🎟" ICON_5H="⏱" ICON_DURATION="⌛" ICON_SESSION="👤" ICON_MEAN="📚"
+    ICON_CACHE="📦" ICON_TOKEN="🎟" ICON_5H="⏱" ICON_DURATION="⌛" ICON_SESSION="👤" ICON_MEAN="📚" ICON_MAX="⊤"
 fi
 
 # Read JSON input from stdin
@@ -389,19 +390,21 @@ cost_info=""
 if [ -n "$cost" ]; then
     # why: statusline re-renders without new API calls; keep last two distinct costs so delta = last request's cost
     cost_state="/tmp/claude-statusline-cost-${session_id:-default}"
-    read -r last_cost prev_cost req_count 2>/dev/null < "$cost_state"
+    read -r last_cost prev_cost req_count max_delta 2>/dev/null < "$cost_state"
     # why: no state yet means baseline cost 0, so a 0 first render is not counted as a request
     last_cost="${last_cost:-0}"
     if [ "$cost" != "$last_cost" ]; then
         prev_cost="${last_cost:-$cost}"
         req_count=$(( ${req_count:-0} + 1 ))
-        echo "$cost $prev_cost $req_count" > "$cost_state"
+        max_delta=$(LC_NUMERIC=C awk -v a="$cost" -v b="$prev_cost" -v m="${max_delta:-0}" 'BEGIN{d=a-b; print (d>m ? d : m)}')
+        echo "$cost $prev_cost $req_count $max_delta" > "$cost_state"
     fi
     cost_delta=$(LC_NUMERIC=C awk -v a="$cost" -v b="${prev_cost:-$cost}" 'BEGIN{printf "%.3f", a-b}')
     cost_avg=$(LC_NUMERIC=C awk -v a="$cost" -v n="${req_count:-1}" 'BEGIN{printf "%.3f", (n>0 ? a/n : a)}')
+    cost_max=$(LC_NUMERIC=C printf "%.3f" "${max_delta:-0}")
     cost=$(LC_NUMERIC=C printf "%.3f" "$cost")
     cost_color="$C_GREEN"
-    cost_info="${SEP}${cost_color}${ICON_COST} \$$cost (+\$${cost_delta} / ${ICON_MEAN}\$${cost_avg} / ↓${req_count:-0})${RESET}"
+    cost_info="${SEP}${cost_color}${ICON_COST} \$$cost (+\$${cost_delta} / ${ICON_MEAN}\$${cost_avg} / ${ICON_MAX}\$${cost_max} / ↓${req_count:-0})${RESET}"
 
 fi
 

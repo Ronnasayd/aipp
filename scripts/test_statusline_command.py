@@ -234,3 +234,17 @@ def test_pr_review_badge_shown_when_marker_exists(tmp_path):
 
 def test_pr_review_badge_absent_without_marker(tmp_path):
     assert "review" not in run_with_pr_marker(tmp_path, None)
+
+
+def test_cost_shows_max_single_request_cost(tmp_path):
+    session = f"test-{uuid.uuid4()}"
+    plain = ""
+    # why: deltas are 0.5, 1.0, 0.2 -> max 1.0 must survive the smaller last request
+    for i, total in enumerate((0.5, 1.5, 1.7)):
+        extra = {"session_id": session, "cost": {"total_cost_usd": total}}
+        run_dir = tmp_path / str(i)
+        run_dir.mkdir()
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(run_dir, {}, extra=extra))
+    Path(f"/tmp/claude-statusline-cost-{session}").unlink(missing_ok=True)
+    assert "(+$0.200 / " in plain
+    assert "\u22a4$1.000 / ↓3)" in plain
