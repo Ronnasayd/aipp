@@ -75,8 +75,6 @@ ctx_usage=$(( (ctx_pct_int * ctx_size) / 100 ))
 input_tokens=$(echo "$input" | jq -r '.context_window.current_usage.input_tokens // 0')
 cache_read=$(echo "$input" | jq -r '.context_window.current_usage.cache_read_input_tokens // 0')
 cache_creation=$(echo "$input" | jq -r '.context_window.current_usage.cache_creation_input_tokens // 0')
-total_input=$(echo "$input" | jq -r '.context_window.total_input_tokens // 0')
-total_output=$(echo "$input" | jq -r '.context_window.total_output_tokens // 0')
 cache_warm=$(echo "$input" | jq -r '.prompt_cache.warm // false')
 cache_expires_at=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty')
 source "$(dirname "${BASH_SOURCE[0]}")/statusline-theme.sh"
@@ -122,8 +120,6 @@ fmt_k() {
 cache_read_f=$(fmt_k "$cache_read")
 cache_creation_f=$(fmt_k "$cache_creation")
 input_tokens_f=$(fmt_k "$input_tokens")
-total_input_f=$(fmt_k "$total_input")
-total_output_f=$(fmt_k "$total_output")
 
 # Cache TTL countdown (mm:ss until prompt_cache.expires_at, empty if cold/absent)
 cache_ttl_info=""
@@ -408,6 +404,24 @@ if [ -n "$cost" ]; then
 
 fi
 
+# why: cache reads re-send the whole history every call, so they are left out (same rule as skill-model-enforcer's meter)
+call_in=$(( input_tokens + cache_creation ))
+call_out=$(echo "$input" | jq -r '.context_window.current_usage.output_tokens // 0')
+call_total=$(( call_in + call_out ))
+# why: statusline re-renders without new API calls; the usage tuple identifies one call so it is summed once
+tok_state="/tmp/claude-statusline-tok-${session_id:-default}"
+read -r tok_sig tok_count tok_sum tok_max 2>/dev/null < "$tok_state"
+tok_now="${input_tokens}:${cache_creation}:${cache_read}:${call_out}"
+if [ "$call_total" -gt 0 ] && [ "$tok_now" != "$tok_sig" ]; then
+    tok_count=$(( ${tok_count:-0} + 1 ))
+    tok_sum=$(( ${tok_sum:-0} + call_total ))
+    [ "$call_total" -gt "${tok_max:-0}" ] && tok_max=$call_total
+    echo "$tok_now $tok_count $tok_sum ${tok_max:-0}" > "$tok_state"
+fi
+tok_avg=0
+[ "${tok_count:-0}" -gt 0 ] && tok_avg=$(( tok_sum / tok_count ))
+tok_info="${ICON_TOKEN} tok(in:$(fmt_k "$call_in") out:$(fmt_k "$call_out") / ${ICON_MEAN}$(fmt_k "$tok_avg") / ${ICON_MAX}$(fmt_k "${tok_max:-0}"))"
+
 # Rate limit usage (session = 5-hour window, week = 7-day window)
 five_h=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
 seven_d=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
@@ -516,9 +530,9 @@ fi
 cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
-echo -e "${email_color}${email_info}${RESET}${transcript_link}${autonomous_info}"
+echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
 echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
-echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${ICON_TOKEN} tok(in:${total_input_f} out:${total_output_f})${SEP}${cost_info#"${SEP}"}${dur_info}${SEP}${cache_ttl_info}"
+echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
 # why: same per-tag "first pending" rule as hooks/scripts/taskmaster_next_task.py
