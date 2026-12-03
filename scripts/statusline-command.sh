@@ -204,6 +204,42 @@ if [ -f "$pr_marker" ]; then
     pr_review_info="${SEP}\e]8;;${pr_url}\e\\\\${C_RED}${pr_number} review${RESET}\e]8;;\e\\\\"
 fi
 
+# ai-memory pending badge: count of staged auto-improvement proposals, linked to a how-to report.
+memory_pending_info=""
+memory_report="/tmp/ai-memory-pending-${project_name}.md"
+memory_root=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
+# why: the CLI resolves the project from cwd; fall back to the statusline cwd when project_dir is gone
+pending_json=$(cd "$memory_root" 2>/dev/null; timeout 2 ai-memory pending-writes list --status pending --json 2>/dev/null)
+pending_count=$(echo "$pending_json" | jq -r 'if type == "array" then length else empty end' 2>/dev/null)
+if [ -n "$pending_count" ] && [ "$pending_count" -gt 0 ] 2>/dev/null; then
+    {
+        echo "# ai-memory: ${pending_count} pending proposal(s) for ${project_name}"
+        echo
+        echo "Generated $(date '+%Y-%m-%d %H:%M:%S'). Run the commands from \`${memory_root}\`."
+        echo
+        echo "| id | op | kind | target | title | confidence |"
+        echo "|---|---|---|---|---|---|"
+        echo "$pending_json" | jq -r '.[] | "| `\(.id)` | \(.operation) | \(.kind) | `\(.target_path)` | \(.title | gsub("\\|"; "\\|")) | \(.confidence | tonumber? // . | tostring | .[0:4]) |"'
+        echo
+        echo "## Review"
+        echo
+        echo '```bash'
+        echo "ai-memory pending-writes show <id>   # full proposed page"
+        echo "ai-memory pending-writes diff <id>   # diff against the current page"
+        echo '```'
+        echo
+        echo "## Decide"
+        echo
+        echo '```bash'
+        echo "ai-memory pending-writes approve <id>"
+        echo "ai-memory pending-writes reject <id> --reason \"<why>\""
+        echo '```'
+    } > "$memory_report"
+    memory_pending_info="${SEP}\e]8;;file://${memory_report}\e\\\\${C_YELLOW}${ICON_MEMORY} mem(${pending_count})${RESET}\e]8;;\e\\\\"
+else
+    rm -f "$memory_report"
+fi
+
 # Claude Code version
 cc_version=$(claude --version 2>/dev/null | awk '{print $1}')
 
@@ -531,7 +567,7 @@ cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
 echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
-echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
+echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
 echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
