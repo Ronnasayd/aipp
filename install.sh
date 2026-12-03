@@ -114,6 +114,8 @@ fi
 
 export SOURCE="$(dirname "$SCRIPT_FILE")"
 export LOCAL="$(pwd)"
+# why: first run appends CLAUDE_CONFIG_DIR to ~/.bashrc/~/.zshrc, but this shell has not sourced it yet
+export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 # echo $SOURCE
 # echo $LOCAL
 
