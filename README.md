@@ -53,18 +53,18 @@ cd ~/my-project
 aipp --claude
 ```
 
-| Flag            | Effect                                             |
-| --------------- | -------------------------------------------------- |
-| `--all`         | Install every backend (default with no flag)       |
-| `--claude`      | Install the Claude backend                         |
-| `--copilot`     | Install the Copilot backend                        |
-| `--gemini`      | Install the Gemini backend                         |
-| `--codex`       | Install the Codex backend                          |
-| `--antigravity` | Install the Antigravity backend                    |
-| `--taskmaster`  | Install the taskmaster config                      |
-| `--gitignore`   | Install the gitignore entries                      |
-| `--clean`       | Remove the symlinks created by the install scripts |
-| `--help`, `-h`  | Show the help screen                               |
+| Flag            | Effect                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--all`         | Install every backend (default with no flag)                                                                                                         |
+| `--claude`      | Install the Claude backend; also commits and pushes pending `~/.ai-memory/data/wiki` changes in the background (log: `/tmp/ai-memory-wiki-sync.log`) |
+| `--copilot`     | Install the Copilot backend                                                                                                                          |
+| `--gemini`      | Install the Gemini backend                                                                                                                           |
+| `--codex`       | Install the Codex backend                                                                                                                            |
+| `--antigravity` | Install the Antigravity backend                                                                                                                      |
+| `--taskmaster`  | Install the taskmaster config                                                                                                                        |
+| `--gitignore`   | Install the gitignore entries                                                                                                                        |
+| `--clean`       | Remove the symlinks created by the install scripts                                                                                                   |
+| `--help`, `-h`  | Show the help screen                                                                                                                                 |
 
 To run the tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
