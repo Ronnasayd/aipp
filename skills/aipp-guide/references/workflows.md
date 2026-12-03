@@ -48,6 +48,7 @@ Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-spec
 
 | Command                 | Use                                                                 |
 | ----------------------- | ------------------------------------------------------------------- |
+| `/ai-memory-audit`      | Check each durable memory page against the code; delete stale ones  |
 | `/create-commit.prompt` | Create a commit from the current changes                            |
 | `/create-pr.prompt`     | Open a PR from the current branch with a generated description      |
 | `/readonly`             | Toggle readonly mode, which blocks edits and write-capable commands |
