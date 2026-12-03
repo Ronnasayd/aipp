@@ -129,15 +129,28 @@ choose_mode() {
     log "switched to account: $selected"
 }
 
+save_mode() {
+    local target="${1:-}"
+    check_deps
+    [ -n "$target" ] || die "target config dir required: save <target_config_dir>"
+    [ -d "$target" ] || die "target config dir not found: $target"
+    ACCOUNTS_DIR="$target/accounts"
+    mkdir -p "$ACCOUNTS_DIR"
+    save_current_account
+}
+
 usage() {
     cat <<EOF
-Usage: $(basename "$0") <extract|choose [email]>
+Usage: $(basename "$0") <extract|choose [email]|save <target_config_dir>>
 
   extract        Run 'claude auth login', then save oauthAccount/claudeAiOauth
                  into $ACCOUNTS_DIR/<email>.json
   choose         Pick a saved account via fzf and load it into
                  $CLAUDE_JSON and $CREDENTIALS_JSON
   choose <email> Load that saved account directly, no fzf
+  save <dir>     Save the live account of \$CLAUDE_CONFIG_DIR (latest refresh
+                 token) into <dir>/accounts/<email>.json; live files of <dir>
+                 are not changed
 EOF
 }
 
@@ -145,6 +158,7 @@ main() {
     case "${1:-}" in
         extract) extract_mode ;;
         choose) choose_mode "${2:-}" ;;
+        save) save_mode "${2:-}" ;;
         *) usage; exit 1 ;;
     esac
 }

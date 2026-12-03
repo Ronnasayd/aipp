@@ -54,7 +54,7 @@ All live in `.aipp.alias.zshrc`. Read that file for the full list, since each al
 | Repo tools   | `rri` (init rag-rat), `sri` (init serena), `lhi` (install lefthook)                     |
 | Sandbox      | `aij` (ai-jail), `lca` (Claude in ai-jail), `lcay` (same, no permission prompts)        |
 | Claude runs  | `cldyl` (no permission prompts), `cpln` (no Write or Edit tools), `rc` (continue)       |
-| Accounts     | `ca`, `cacs` (choose account)                                                           |
+| Accounts     | `ca`, `cacs` (choose account), `casv` (in a `ccd` shell: save token to original dir)    |
 | Caveman mode | `scvm` (off), `acvm` (on)                                                               |
 
 ## Uninstall
