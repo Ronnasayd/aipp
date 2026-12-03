@@ -206,12 +206,16 @@ fi
 
 # ai-memory pending badge: count of staged auto-improvement proposals, linked to a how-to report.
 memory_pending_info=""
-memory_report="/tmp/ai-memory-pending-${project_name}.md"
+# why: fixed /tmp names let another user plant a symlink; reuse only our own 0700 mktemp dir.
+memory_tmp="${TMPDIR:-/tmp}"
+memory_dir=$(find "$memory_tmp" -maxdepth 1 -type d -name 'ai-memory-pending.*' -user "$(id -u)" -perm 700 2>/dev/null | head -1)
+[ -n "$memory_dir" ] || memory_dir=$(mktemp -d "${memory_tmp%/}/ai-memory-pending.XXXXXX" 2>/dev/null)
+memory_report="${memory_dir}/${project_name}.md"
 memory_root=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
 # why: the CLI resolves the project from cwd; fall back to the statusline cwd when project_dir is gone
 pending_json=$(cd "$memory_root" 2>/dev/null; timeout 2 ai-memory pending-writes list --status pending --json 2>/dev/null)
 pending_count=$(echo "$pending_json" | jq -r 'if type == "array" then length else empty end' 2>/dev/null)
-if [ -n "$pending_count" ] && [ "$pending_count" -gt 0 ] 2>/dev/null; then
+if [ -n "$memory_dir" ] && [ -n "$pending_count" ] && [ "$pending_count" -gt 0 ] 2>/dev/null; then
     {
         echo "# ai-memory: ${pending_count} pending proposal(s) for ${project_name}"
         echo
@@ -237,7 +241,7 @@ if [ -n "$pending_count" ] && [ "$pending_count" -gt 0 ] 2>/dev/null; then
     } > "$memory_report"
     memory_pending_info="${SEP}\e]8;;file://${memory_report}\e\\\\${C_YELLOW}${ICON_MEMORY} mem(${pending_count})${RESET}\e]8;;\e\\\\"
 else
-    rm -f "$memory_report"
+    [ -z "$memory_dir" ] || rm -f "$memory_report"
 fi
 
 # Claude Code version

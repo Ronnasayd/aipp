@@ -307,7 +307,7 @@ def run_with_fake_memory(
 
     Args:
         tmp_path: Directory that holds the fake config and serves as cwd.
-        monkeypatch: Pytest fixture used to prepend the fake binary dir to PATH.
+        monkeypatch: Pytest fixture used to prepend the fake binary dir and set TMPDIR.
         script: Bash body of the fake `ai-memory` binary.
         stale: Pre-create the report file, as a previous render would have.
 
@@ -320,16 +320,19 @@ def run_with_fake_memory(
     fake.write_text(f"#!/bin/bash\n{script}\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir(exist_ok=True)
+    monkeypatch.setenv("TMPDIR", str(tmpdir))
     name = f"proj-{uuid.uuid4().hex[:8]}"
-    report = Path(f"/tmp/ai-memory-pending-{name}.md")
     workspace = {"current_dir": f"/x/{name}", "project_dir": f"/x/{name}"}
     if stale:
-        report.write_text("stale", encoding="utf-8")
-    try:
-        output = run_statusline(tmp_path, {}, extra={"workspace": workspace})
-        text = report.read_text(encoding="utf-8") if report.exists() else ""
-    finally:
-        report.unlink(missing_ok=True)
+        stale_dir = tmpdir / "ai-memory-pending.stale0"
+        stale_dir.mkdir(mode=0o700)
+        (stale_dir / f"{name}.md").write_text("stale", encoding="utf-8")
+    output = run_statusline(tmp_path, {}, extra={"workspace": workspace})
+    reports = list(tmpdir.glob(f"ai-memory-pending.*/{name}.md"))
+    report = reports[0] if reports else tmpdir / f"{name}.md"
+    text = report.read_text(encoding="utf-8") if report.exists() else ""
     return output, report, text
 
 
@@ -391,3 +394,27 @@ def test_memory_pending_badge_absent_when_cli_returns_error_object(
 ):
     out, _, _ = run_with_fake_memory(tmp_path, monkeypatch, """echo '{"error":"x"}'""")
     assert "mem(" not in out
+
+
+def test_memory_report_lives_in_private_dir(tmp_path, monkeypatch):
+    _, report, _ = run_with_fake_memory(tmp_path, monkeypatch, f"echo '{PENDING_JSON}'")
+    assert report.parent.parent == tmp_path / "tmp"
+    assert report.parent.name.startswith("ai-memory-pending.")
+    assert report.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_memory_report_dir_reused_across_renders(tmp_path, monkeypatch):
+    _, report, _ = run_with_fake_memory(tmp_path, monkeypatch, f"echo '{PENDING_JSON}'")
+    workspace = {"current_dir": "/x/again", "project_dir": "/x/again"}
+    run_statusline(tmp_path / "again", {}, extra={"workspace": workspace})
+    dirs = list((tmp_path / "tmp").glob("ai-memory-pending.*"))
+    assert dirs == [report.parent]
+
+
+def test_memory_report_skips_dir_not_private(tmp_path, monkeypatch):
+    open_dir = tmp_path / "tmp" / "ai-memory-pending.open00"
+    open_dir.mkdir(parents=True)
+    open_dir.chmod(0o755)
+    _, report, _ = run_with_fake_memory(tmp_path, monkeypatch, f"echo '{PENDING_JSON}'")
+    assert report.exists()
+    assert report.parent != open_dir

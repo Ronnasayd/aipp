@@ -27,8 +27,11 @@ def _setup(tmp_path: Path) -> tuple[Path, Path]:
     return remote, wiki
 
 
-def _run(wiki: Path) -> subprocess.CompletedProcess:
+def _run(wiki: Path, sync: str | None = "1") -> subprocess.CompletedProcess:
     env = {**os.environ, "AI_MEMORY_WIKI_DIR": str(wiki)}
+    env.pop("AI_MEMORY_WIKI_SYNC", None)
+    if sync is not None:
+        env["AI_MEMORY_WIKI_SYNC"] = sync
     return subprocess.run(
         ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, check=False
     )
@@ -63,3 +66,14 @@ def test_clean_wiki_creates_no_commit(tmp_path: Path) -> None:
 def test_missing_wiki_dir_exits_cleanly(tmp_path: Path) -> None:
     r = _run(tmp_path / "nope")
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_push_skipped_without_opt_in(tmp_path: Path) -> None:
+    for sync in (None, "0"):
+        remote, wiki = _setup(tmp_path / str(sync))
+        (wiki / "b.md").write_text("b\n", encoding="utf-8")
+        r = _run(wiki, sync=sync)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "AI_MEMORY_WIKI_SYNC" in r.stdout
+        assert _git(wiki, "log", "-1", "--format=%s") == COMMIT_MESSAGE
+        assert _git(remote, "rev-list", "--count", "HEAD") == "1"
