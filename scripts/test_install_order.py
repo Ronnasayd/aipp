@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -17,7 +18,7 @@ def _write_exec(path: Path, body: str) -> None:
 def _fake_source(tmp_path: Path) -> Path:
     """Copy install.sh and the real settings CLI; stub the claude backend."""
     source = tmp_path / "aipp"
-    (source / "scripts").mkdir(parents=True)
+    (source / "scripts").mkdir(parents=True, exist_ok=True)
     (source / "claude").mkdir()
     (source / "hooks/scripts").mkdir(parents=True)
     shutil.copy(REPO / "install.sh", source / "install.sh")
@@ -40,7 +41,7 @@ def _run_first_install(tmp_path: Path) -> subprocess.CompletedProcess:
     source = _fake_source(tmp_path)
     home, bindir, project = tmp_path / "home", tmp_path / "bin", tmp_path / "proj"
     for d in (home / ".local/bin", bindir, project):
-        d.mkdir(parents=True)
+        d.mkdir(parents=True, exist_ok=True)
     (home / ".local/bin/aipp").symlink_to(source / "install.sh")
     # why: strip uv's flags and run the script with this interpreter (has pyyaml)
     _write_exec(
@@ -52,6 +53,7 @@ def _run_first_install(tmp_path: Path) -> subprocess.CompletedProcess:
         "HOME": str(home),
         "PATH": f"{bindir}:/usr/bin:/bin",
         "CLAUDE_CONFIG_DIR": str(home / ".claude"),
+        "TMPDIR": str(tmp_path),
     }
     return subprocess.run(
         ["bash", str(home / ".local/bin/aipp"), "--claude"],
@@ -75,3 +77,46 @@ def test_settings_seeded_for_project_on_first_install(tmp_path: Path) -> None:
     )
     entry = data["projects"][str(tmp_path / "proj")]
     assert entry["instructions"] == {"x.md": True}
+
+
+def test_ai_memory_marker_created_for_project(tmp_path: Path) -> None:
+    _run_first_install(tmp_path)
+    assert (tmp_path / "proj/.ai-memory.toml").is_file()
+
+
+def test_ai_memory_marker_not_overwritten(tmp_path: Path) -> None:
+    marker = tmp_path / "proj/.ai-memory.toml"
+    marker.parent.mkdir(parents=True)
+    marker.write_text('project = "custom"\n', encoding="utf-8")
+    _run_first_install(tmp_path)
+    assert marker.read_text(encoding="utf-8") == 'project = "custom"\n'
+
+
+def test_ai_memory_marker_git_excluded(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    _run_first_install(tmp_path)
+    exclude = (project / ".git/info/exclude").read_text(encoding="utf-8")
+    assert ".ai-memory.toml" in exclude.splitlines()
+
+
+def test_claude_install_starts_wiki_sync(tmp_path: Path) -> None:
+    flag = tmp_path / "sync-ran"
+    source = tmp_path / "aipp"
+    (source / "scripts").mkdir(parents=True)
+    _write_exec(
+        source / "scripts/ai-memory-wiki-sync.sh",
+        f'echo synced; echo oops >&2; touch "{flag}"',
+    )
+    log = tmp_path / "ai-memory-wiki-sync.log"
+    log.write_text("previous run\n", encoding="utf-8")
+    result = _run_first_install(tmp_path)
+    assert f"(log: {log}) [ok]" in result.stdout
+    # why: the sync runs in the background, so give it a moment to finish
+    for _ in range(50):
+        if flag.exists():
+            break
+        time.sleep(0.1)
+    assert flag.exists()
+    assert log.read_text(encoding="utf-8") == "synced\noops\n"

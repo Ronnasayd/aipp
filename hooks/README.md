@@ -117,8 +117,11 @@ Scripts live in [`scripts/`](scripts) and run via
 
 Cross-cutting hooks not in `scripts/` (external, run via `node`/shell directly
 from `claude/settings.json`): `caveman-activate.js`, `caveman-mode-tracker.js`,
-`agent-flow/hook.js`, `rtk-rewrite.sh`, and the `ai-memory` hook set under
-`~/.local/share/ai-memory/hooks/claude-code/`. The `agent-flow` and `rtk` entries
+`agent-flow/hook.js`, `rtk-rewrite.sh`, and the `ai-memory` hook set (native
+`ai-memory hook --event <event> --capture-mode allowlist`). In allowlist mode
+ai-memory records a session only when its folder, or a parent folder under
+`$HOME`, has a `.ai-memory.toml` marker. `aipp --<backend>` creates this marker
+(empty, git-excluded) in the project. The `agent-flow` and `rtk` entries
 are guarded by a file-exists check, so machines without them (e.g. cloud
 containers) skip them silently.
 

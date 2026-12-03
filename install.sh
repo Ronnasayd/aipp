@@ -265,7 +265,16 @@ done
 
 ai-memory install-skills > /dev/null 2>&1 && echo "ai-memory install-skills [ok]"
 
-git_exclude ".agents/skills/*" "skills-lock.json"
+if [[ " ${BACKENDS[*]} " == *" claude "* ]]; then
+  wiki_sync_log="${TMPDIR:-/tmp}/ai-memory-wiki-sync.log"
+  nohup bash "$SOURCE/scripts/ai-memory-wiki-sync.sh" > "$wiki_sync_log" 2>&1 < /dev/null &
+  echo "ai-memory wiki sync running in background (log: $wiki_sync_log) [ok]"
+fi
+
+# why: ai-memory hooks run in allowlist mode; only folders with this marker are captured.
+[ -e "$LOCAL/.ai-memory.toml" ] || touch "$LOCAL/.ai-memory.toml"
+
+git_exclude ".agents/skills/*" "skills-lock.json" ".ai-memory.toml"
 
 echo "Done!"
 
