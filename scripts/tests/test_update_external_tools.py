@@ -117,3 +117,60 @@ def test_clean_scan_leaves_no_report(tmp_path):
     _scan(tmp_path, "skills/vendor/demo", exit_code=0)
     assert not (tmp_path / "skills/vendor/demo/SKILLSPECTOR_REPORT.md").exists()
     assert not (tmp_path / "skills/.quarantine").exists()
+
+
+def test_pstack_fetches_recommended_skills_and_registers_them_disabled(tmp_path):
+    # why: gghget and the settings writer are stubbed; only the call contract matters
+    stub = (
+        'source "$1"; '
+        'gghget() { echo "GET $1 -> $2"; }; '
+        'python3() { echo "REG $*"; }; '
+        "get_skills_pstack"
+    )
+    result = subprocess.run(
+        ["bash", "-c", stub, "test", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    base = "https://github.com/cursor/plugins/tree/main/pstack/skills"
+    # why: how, unslop and arena are referenced by blast-radius and why
+    skills = (
+        "blast-radius",
+        "correct",
+        "why",
+        "benchmark-checklist",
+        "sharpen",
+        "how",
+        "unslop",
+        "arena",
+    )
+    for skill in skills:
+        assert f"GET {base}/{skill} -> skills/pstack/{skill}" in result.stdout
+        assert f"skills pstack:{skill} false" in result.stdout
+    assert result.stdout.count("GET ") == len(skills)
+
+
+def test_nested_skill_path_maps_slashes_to_colons_in_settings_key(tmp_path):
+    stub = (
+        'source "$1"; '
+        'gghget() { echo "GET $1 -> $2"; }; '
+        'python3() { echo "REG $*"; }; '
+        "get_skills_mattpocock"
+    )
+    result = subprocess.run(
+        ["bash", "-c", stub, "test", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    base = "https://github.com/mattpocock/skills/tree/main/skills"
+    assert (
+        f"GET {base}/productivity/grilling -> skills/mattpocock/productivity/grilling"
+        in result.stdout
+    )
+    assert "skills mattpocock:productivity:grilling false" in result.stdout

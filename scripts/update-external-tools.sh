@@ -179,7 +179,8 @@ gghget_file() {
     return 1
   fi
 
-  local name="$(basename "$FILE_PATH")"
+  local name
+  name="$(basename "$FILE_PATH")"
   local local_file="${OUTPUT_DIR}/${name}"
 
   local AUTH_HEADER=""
@@ -303,6 +304,18 @@ for skill in "${SKILLS[@]}"; do
 done
 }
 
+# why: one loop for every source whose dir and settings key share a prefix
+fetch_skill_group(){
+  local base_url="$1" prefix="$2" skill
+  shift 2
+  for skill in "$@"; do
+    echo "━━━ ${skill} ━━━"
+    gghget "${base_url}/${skill}" "skills/${prefix}/${skill}"
+    python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${prefix}:${skill//\//:}" false
+    echo ""
+  done
+}
+
 get_skills_anthropic(){
 # Anthropic
 BASE_URL="https://github.com/anthropics/skills/tree/main/skills"
@@ -316,13 +329,7 @@ SKILLS=(
   "webapp-testing"
   "xlsx"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="anthropics:${skill}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/anthropics/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "anthropics" "${SKILLS[@]}"
 }
 
 get_skills_ecc(){
@@ -386,13 +393,7 @@ SKILLS=(
   "vite-patterns"
   "vue-patterns"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="everything-claude-code:${skill}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/everything-claude-code/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "everything-claude-code" "${SKILLS[@]}"
 }
 
 get_skills_mattpocock(){
@@ -404,13 +405,7 @@ SKILLS=(
   "engineering/domain-modeling"
   "engineering/grill-with-docs"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="mattpocock:${skill//\//:}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/mattpocock/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "mattpocock" "${SKILLS[@]}"
 }
 
 get_skills_skill-inspector(){
@@ -419,12 +414,7 @@ BASE_URL="https://github.com/NVIDIA/SkillSpector/tree/main/skills"
 SKILLS=(
   "skill-inspector"
 )
-for skill in "${SKILLS[@]}"; do
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/SkillSpector/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "SkillSpector:${skill}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "SkillSpector" "${SKILLS[@]}"
 }
 
 get_skills_agent-toolkit(){
@@ -433,13 +423,7 @@ BASE_URL="https://github.com/softaworks/agent-toolkit/tree/main/skills"
 SKILLS=(
   "skill-judge"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="agent-toolkit:${skill}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/agent-toolkit/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "agent-toolkit" "${SKILLS[@]}"
 }
 
 get_skills_rea(){
@@ -448,13 +432,7 @@ BASE_URL="https://github.com/morluto/rea/tree/main/.agents/skills"
 SKILLS=(
   "reverse-engineer-anything"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="rea:${skill}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/rea/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "rea" "${SKILLS[@]}"
 }
 
 get_skills_product_manager_skills(){
@@ -467,13 +445,23 @@ SKILLS=(
   "prd-development"
   "discovery-process"
 )
-for skill in "${SKILLS[@]}"; do
-  ignore_name="Product-Manager-Skills:${skill}"
-  echo "━━━ ${skill} ━━━"
-  gghget "${BASE_URL}/${skill}" "skills/Product-Manager-Skills/${skill}"
-  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
-  echo ""
-done
+fetch_skill_group "$BASE_URL" "Product-Manager-Skills" "${SKILLS[@]}"
+}
+
+get_skills_pstack(){
+# why: pstack (cursor/plugins) — only the skills with no aipp equivalent
+BASE_URL="https://github.com/cursor/plugins/tree/main/pstack/skills"
+SKILLS=(
+  "blast-radius"
+  "correct"
+  "why"
+  "benchmark-checklist"
+  "sharpen"
+  "how"
+  "unslop"
+  "arena"
+)
+fetch_skill_group "$BASE_URL" "pstack" "${SKILLS[@]}"
 }
 
 get_commands_awesome_claude_code_toolkit(){
@@ -504,5 +492,6 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   get_skills_skill-inspector
   get_skills_rea
   get_skills_product_manager_skills
+  get_skills_pstack
   get_commands_awesome_claude_code_toolkit
 fi

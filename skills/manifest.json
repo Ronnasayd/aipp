@@ -806,6 +806,38 @@
       "references/gap-categories.md"
     ]
   },
+  "arena": {
+    "skill_md": "pstack/arena/SKILL.md",
+    "files": []
+  },
+  "benchmark-checklist": {
+    "skill_md": "pstack/benchmark-checklist/SKILL.md",
+    "files": []
+  },
+  "blast-radius": {
+    "skill_md": "pstack/blast-radius/SKILL.md",
+    "files": []
+  },
+  "correct": {
+    "skill_md": "pstack/correct/SKILL.md",
+    "files": []
+  },
+  "how": {
+    "skill_md": "pstack/how/SKILL.md",
+    "files": []
+  },
+  "sharpen": {
+    "skill_md": "pstack/sharpen/SKILL.md",
+    "files": []
+  },
+  "unslop": {
+    "skill_md": "pstack/unslop/SKILL.md",
+    "files": []
+  },
+  "why": {
+    "skill_md": "pstack/why/SKILL.md",
+    "files": []
+  },
   "python-style-guide": {
     "skill_md": "python/python-style-guide/SKILL.md",
     "files": []
