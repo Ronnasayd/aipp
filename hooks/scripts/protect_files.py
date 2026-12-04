@@ -1164,8 +1164,36 @@ def _extract_find_tagged(it: Iterator[str]) -> list[tuple[str, str]]:
         (target, mode) pairs from _extract_find_targets.
     """
     args = list(it)
-    mode = "w" if FIND_WRITE_PREDICATES.intersection(args) else "r"
-    return [(t, mode) for t in _extract_find_targets(iter(args))]
+    if not FIND_WRITE_PREDICATES.intersection(args):
+        return [(t, "r") for t in _extract_find_targets(iter(args))]
+    # why: a write/exec predicate acts on every file the name glob matches, so
+    # `find . -name '*.pem' -delete` must be checked as a write to `*.pem`.
+    targets = _extract_find_targets(iter(args)) + _find_name_globs(args)
+    return [(t, "w") for t in targets]
+
+
+FIND_NAME_PREDICATES = frozenset(
+    {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"}
+)
+
+
+def _find_name_globs(args: list[str]) -> list[str]:
+    """Collect the glob values of find's name/path predicates.
+
+    Args:
+        args: find's arguments after the `find` token.
+
+    Returns:
+        Globs given to -name/-iname/-path/-ipath/-wholename/-iwholename.
+    """
+    globs = []
+    it = iter(args)
+    for arg in it:
+        if arg in FIND_NAME_PREDICATES:
+            value = next(it, None)
+            if value is not None:
+                globs.append(value)
+    return globs
 
 
 SOURCE_DEST_COMMANDS = frozenset({"cp", "rsync", "scp", "install"})
