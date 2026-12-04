@@ -179,7 +179,8 @@ gghget_file() {
     return 1
   fi
 
-  local name="$(basename "$FILE_PATH")"
+  local name
+  name="$(basename "$FILE_PATH")"
   local local_file="${OUTPUT_DIR}/${name}"
 
   local AUTH_HEADER=""
@@ -476,6 +477,25 @@ for skill in "${SKILLS[@]}"; do
 done
 }
 
+get_skills_pstack(){
+# why: pstack (cursor/plugins) — only the skills with no aipp equivalent
+BASE_URL="https://github.com/cursor/plugins/tree/main/pstack/skills"
+SKILLS=(
+  "blast-radius"
+  "correct"
+  "why"
+  "benchmark-checklist"
+  "sharpen"
+)
+for skill in "${SKILLS[@]}"; do
+  ignore_name="pstack:${skill}"
+  echo "━━━ ${skill} ━━━"
+  gghget "${BASE_URL}/${skill}" "skills/pstack/${skill}"
+  python3 "$SOURCE/scripts/aipp_settings.py" register-if-absent "$SOURCE" skills "${ignore_name}" false
+  echo ""
+done
+}
+
 get_commands_awesome_claude_code_toolkit(){
 # awesome-claude-code-toolkit
 BASE_URL="https://github.com/rohitg00/awesome-claude-code-toolkit/tree/main/commands"
@@ -504,5 +524,6 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   get_skills_skill-inspector
   get_skills_rea
   get_skills_product_manager_skills
+  get_skills_pstack
   get_commands_awesome_claude_code_toolkit
 fi

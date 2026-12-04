@@ -117,3 +117,26 @@ def test_clean_scan_leaves_no_report(tmp_path):
     _scan(tmp_path, "skills/vendor/demo", exit_code=0)
     assert not (tmp_path / "skills/vendor/demo/SKILLSPECTOR_REPORT.md").exists()
     assert not (tmp_path / "skills/.quarantine").exists()
+
+
+def test_pstack_fetches_recommended_skills_and_registers_them_disabled(tmp_path):
+    # why: gghget and the settings writer are stubbed; only the call contract matters
+    stub = (
+        'source "$1"; '
+        'gghget() { echo "GET $1 -> $2"; }; '
+        'python3() { echo "REG $*"; }; '
+        "get_skills_pstack"
+    )
+    result = subprocess.run(
+        ["bash", "-c", stub, "test", str(SCRIPT)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert result.returncode == 0, result.stderr
+    base = "https://github.com/cursor/plugins/tree/main/pstack/skills"
+    for skill in ("blast-radius", "correct", "why", "benchmark-checklist", "sharpen"):
+        assert f"GET {base}/{skill} -> skills/pstack/{skill}" in result.stdout
+        assert f"skills pstack:{skill} false" in result.stdout
+    assert result.stdout.count("GET ") == 5
