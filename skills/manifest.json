@@ -918,6 +918,7 @@
       "CHECKLIST.md",
       "references/diagram.md",
       "references/docs-adr.md",
+      "references/spec-personas.md",
       "references/verifier-pass.md"
     ]
   },
