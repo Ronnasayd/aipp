@@ -7,7 +7,9 @@ applyTo: "**/*"
 
 - User question → interactive tool, never plain text. Claude: `AskUserQuestion`. Many questions: `grilling` skill. Rule = HOW to ask; WHEN to ask = harness posture. Every needed question (incl. a BLOCKED `NEED` requiring user decision) → `AskUserQuestion`.
 
-- `AskUserQuestion` must be fully contextualized, never terse. Question body: explain _why_ asked (what found in code, what trade-off) before choice. Option `description`: what picking it does/causes — not label restated. No truncated question/option text; full explanation every time.
+- `AskUserQuestion` must be fully contextualized, never terse. Question body: explain _why_ asked (what found in code, what trade-off) before choice. Option `description`: what picking it does/causes — not label restated. No truncated question/option text; full explanation every time. `header` ≤ 12 chars, `label` ≤ 5 words; full text goes in question body and `description`.
+
+- Code refs in user replies → `[file:line](vscode://file/<abs path>:line)` (clickable). In `AskUserQuestion` → plain `file:line` (no Markdown rendering).
 
 - User asks question → answer only. No code change without explicit user authorization.
 
