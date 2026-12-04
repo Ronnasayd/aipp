@@ -49,7 +49,7 @@ Give the user the exact JSON snippet to paste, showing the full event block with
 
 ## Phase 4 — Eval
 
-Add `hooks/evals/<name>.json` (`mode`: `stdout` for context hooks, `exit_code` for gating hooks) with cases covering: the happy path (`expect_output: true` + `expect_pattern`), non-matching tool (no output), missing `file_path`/field (no output), malformed JSON (`raw_stdin`), empty stdin. Run `python3 hooks/evals/eval.py hooks/evals/<name>.json` and confirm all pass.
+Add `hooks/scripts/tests/evals/<name>.json` (`mode`: `stdout` for context hooks, `exit_code` for gating hooks) with cases covering: the happy path (`expect_output: true` + `expect_pattern`), non-matching tool (no output), missing `file_path`/field (no output), malformed JSON (`raw_stdin`), empty stdin. Cases needing env vars: `env` (exit_code mode); `$VAR` in `input` expands (stdout mode, `AI_PROJECT_ROOT_DIR` = repo root). Run `uv run pytest hooks/scripts/tests/test_hook_evals.py -k <name>` (each case = one pytest test, fake `HOME`; CI runs it) and confirm all pass.
 
 ## Delivery
 

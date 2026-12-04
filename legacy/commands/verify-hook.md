@@ -8,9 +8,9 @@ Verify that a Claude Code hook script actually works end to end. Argument: the h
 Do this:
 
 1. **Read the hook** and its entry in `claude/settings.json` — note the event (`PreToolUse` / `PostToolUse` / `SessionStart` / `Stop` / `UserPromptSubmit` / …) and matcher it is wired to. If it is not in `settings.json`, say so and stop.
-2. **Run its evals if they exist.** Check `hooks/evals/<name>.json`. If present:
+2. **Run its evals if they exist.** Check `hooks/scripts/tests/evals/<name>.json`. If present:
    ```
-   python3 hooks/evals/eval.py hooks/evals/<name>.json
+   python3 hooks/scripts/tests/evals/eval.py hooks/scripts/tests/evals/<name>.json
    ```
    Report pass/fail counts. Any FAIL is a defect — diagnose it.
 3. **Live-trigger the hook.** Perform the real action that fires it (edit/create a throwaway file for `Edit|Write` hooks, run a matching `Bash` command for `Bash` hooks, etc.) and confirm you received the expected `additionalContext` / decision. Quote the exact hook output you got back. Clean up any throwaway file.

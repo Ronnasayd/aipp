@@ -1164,8 +1164,64 @@ def _extract_find_tagged(it: Iterator[str]) -> list[tuple[str, str]]:
         (target, mode) pairs from _extract_find_targets.
     """
     args = list(it)
-    mode = "w" if FIND_WRITE_PREDICATES.intersection(args) else "r"
-    return [(t, mode) for t in _extract_find_targets(iter(args))]
+    if not FIND_WRITE_PREDICATES.intersection(args):
+        return [(t, "r") for t in _extract_find_targets(iter(args))]
+    # why: a write/exec predicate acts on every file the name glob matches, so
+    # `find . -name '*.pem' -delete` must be checked as a write to `*.pem`.
+    targets = _extract_find_targets(iter(args)) + _find_name_globs(args)
+    return [(t, "w") for t in targets]
+
+
+FIND_NAME_PREDICATES = frozenset(
+    {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"}
+)
+FIND_REGEX_PREDICATES = frozenset({"-regex", "-iregex"})
+_REGEX_TOKEN = re.compile(r"\\(.)|\.\*|\.|[\^$]")
+# hazard: groups, alternation and quantifiers have no glob form; a regex using
+# them collapses to "*" so the find is checked as touching every file. Checked
+# escaped too: find's default Emacs syntax reads \( \| \{ as operators.
+_REGEX_UNTRANSLATABLE = re.compile(r"[()|+?{}]")
+
+
+def find_regex_to_glob(regex: str) -> str:
+    r"""Turn a find -regex value into the glob it matches.
+
+    Args:
+        regex: Value given to -regex/-iregex.
+
+    Returns:
+        str: Glob form: `.*` -> `*`, `.` -> `?`, `\x` -> `x`, anchors dropped;
+            "*" when the regex uses syntax a glob cannot express.
+    """
+    glob = _REGEX_TOKEN.sub(
+        lambda m: m.group(1) or {".*": "*", ".": "?"}.get(m.group(0), ""), regex
+    )
+    if _REGEX_UNTRANSLATABLE.search(regex):
+        return "*"
+    return glob
+
+
+def _find_name_globs(args: list[str]) -> list[str]:
+    """Collect the glob values of find's name/path/regex predicates.
+
+    Args:
+        args: find's arguments after the `find` token.
+
+    Returns:
+        Globs given to -name/-iname/-path/-ipath/-wholename/-iwholename, plus
+        -regex/-iregex values translated to globs.
+    """
+    globs = []
+    it = iter(args)
+    for arg in it:
+        if arg in FIND_NAME_PREDICATES or arg in FIND_REGEX_PREDICATES:
+            value = next(it, None)
+            if value is None:
+                continue
+            globs.append(
+                find_regex_to_glob(value) if arg in FIND_REGEX_PREDICATES else value
+            )
+    return globs
 
 
 SOURCE_DEST_COMMANDS = frozenset({"cp", "rsync", "scp", "install"})

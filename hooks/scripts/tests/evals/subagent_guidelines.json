@@ -1,0 +1,41 @@
+{
+  "hook": "scripts/subagent_guidelines.py",
+  "mode": "stdout",
+  "description": "Eval cases for subagent_guidelines.py (PreToolUse hook, inject guidelines when a subagent tool is used)",
+  "cases": [
+    {
+      "name": "non_agent_tool_no_output",
+      "input": {
+        "tool_name": "Bash"
+      },
+      "expect_output": false
+    },
+    {
+      "name": "malformed_json_no_output",
+      "raw_stdin": "{not valid json",
+      "expect_output": false
+    },
+    {
+      "name": "agent_tool_injects_guidelines",
+      "input": {
+        "tool_name": "Agent",
+        "session_id": "evalsga1-agent"
+      },
+      "expect_output": true,
+      "expect_pattern": "ultracave",
+      "cache_files": ["/tmp/subagent_guidelines_{short_id}"],
+      "requires": [".claude/hooks/markdown"]
+    },
+    {
+      "name": "task_tool_case_insensitive_injects_guidelines",
+      "input": {
+        "tool_name": "task",
+        "session_id": "evalsga2-task"
+      },
+      "expect_output": true,
+      "expect_pattern": "ultracave",
+      "cache_files": ["/tmp/subagent_guidelines_{short_id}"],
+      "requires": [".claude/hooks/markdown"]
+    }
+  ]
+}

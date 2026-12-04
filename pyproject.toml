@@ -13,5 +13,13 @@ dev = [
     "pylint>=4.1.2",
     "pytest>=9.2.0",
     "ruff>=0.17.0",
+    "textual>=0.80",
     "types-pyyaml>=6.0.12.20260906",
 ]
+
+# why: tests live in <dir>/tests/ and import the script modules one level up.
+[tool.pytest.ini_options]
+pythonpath = ["scripts", "hooks/scripts", "lefthook/scripts"]
+
+[tool.mypy]
+mypy_path = ["scripts", "hooks/scripts", "lefthook/scripts"]
