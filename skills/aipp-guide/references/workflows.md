@@ -25,9 +25,9 @@ The `sd-*` planning and execution skills set `disable-model-invocation: true`, s
 
 ### Full path: `/sd-planning` then `/sd-execute`
 
-1. `/sd-planning` runs `tlc-spec-driven`, writing `.specs/features/<tag>/` (`spec.md`, `design.md`, `tasks.md`).
+1. `/sd-planning` first settles the review depth (`low`, `medium` or `high`). Then it runs `tlc-spec-driven`, writing `.specs/features/<tag>/` (`spec.md`, `design.md`, `tasks.md`). At `medium`, one independent sub-agent reviews `spec.md` before the user approves it and before the other docs are written. At `high`, three independent sub-agents do this review, one for each review focus.
 2. `spec-to-requirements-table` produces `requirements.md`. It runs isolated, so settle the output language first.
-3. An independent sub-agent audits the docs against the code with `sd-review-spec`. This step always runs.
+3. An independent sub-agent audits the docs against the code with `sd-review-spec`. This step always runs. The depth sets how many times it re-checks the fixes.
 4. The user may register the feature in Task Master with `sd-insert-taskmaster`, which gives it a tag.
 5. `/sd-execute` needs `spec.md` and a matching tag in `.taskmaster/tasks/tasks.json`. It runs the `tlc-spec-driven` Execute phase and syncs task status after each unit. Task Master mirrors progress and does not drive the order.
 
