@@ -62,7 +62,9 @@ cd src && uv run skill-loader-mcp    # skill-loader MCP server
 
 - `AskUserQuestion` must be fully contextualized, never terse. Question body: explain _why_ asked (what found in code, what trade-off) before choice. Option `description`: what picking it does/causes — not label restated. No truncated question/option text; full explanation every time. `header` ≤ 12 chars, `label` ≤ 5 words; full text goes in question body and `description`.
 
-- Code refs in user replies → `[file:line](vscode://file/<abs path>:line)` (clickable). In `AskUserQuestion` → plain `file:line` (no Markdown rendering).
+- Code refs in user replies → make any relevant term (symbol, file, acronym, concept) a clickable link to the line it refers to: `[term](vscode://file/<abs path>:line)`. Link text is free (not only `file:line`); many links allowed. `AskUserQuestion` question body renders no Markdown → plain `file:line`.
+
+- `AskUserQuestion` option citing a file, acronym or domain term → explain it in the option `preview` (renders Markdown): link terms as in the rule above, expand acronyms, keep it to a few lines. Preview layout hides `description`, so the preview repeats its content; `description` is still required. `preview` works only in single-select; with `multiSelect: true` → plain `file:line` in `description`.
 
 - User asks question → answer only. No code change without explicit user authorization.
 
