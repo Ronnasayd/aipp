@@ -1178,7 +1178,8 @@ FIND_NAME_PREDICATES = frozenset(
 FIND_REGEX_PREDICATES = frozenset({"-regex", "-iregex"})
 _REGEX_TOKEN = re.compile(r"\\(.)|\.\*|\.|[\^$]")
 # hazard: groups, alternation and quantifiers have no glob form; a regex using
-# them collapses to "*" so the find is checked as touching every file.
+# them collapses to "*" so the find is checked as touching every file. Checked
+# escaped too: find's default Emacs syntax reads \( \| \{ as operators.
 _REGEX_UNTRANSLATABLE = re.compile(r"[()|+?{}]")
 
 
@@ -1195,7 +1196,7 @@ def find_regex_to_glob(regex: str) -> str:
     glob = _REGEX_TOKEN.sub(
         lambda m: m.group(1) or {".*": "*", ".": "?"}.get(m.group(0), ""), regex
     )
-    if _REGEX_UNTRANSLATABLE.search(_REGEX_TOKEN.sub("", regex)):
+    if _REGEX_UNTRANSLATABLE.search(regex):
         return "*"
     return glob
 

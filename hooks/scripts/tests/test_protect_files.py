@@ -236,6 +236,8 @@ def test_write_deny_source_label_is_write(sandbox) -> None:
         (r"./x/.env", "?/x/?env"),
         (r".*\.(pem|key)", "*"),
         (r".*\.pe+m", "*"),
+        (r".*\.\(pem\|key\)", "*"),
+        (r".*\.pe\{1,2\}m", "*"),
     ],
 )
 def test_find_regex_to_glob(regex: str, glob: str) -> None:
