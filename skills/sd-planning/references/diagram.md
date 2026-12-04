@@ -27,7 +27,8 @@ flowchart TD
     V3 -- "High remains: new scoped verifier" --> V
     V3 -- "high: clean round not yet confirmed → full-scope confirmation round" --> V
     V3 -- "depth low; medium clean round; high confirmed (two clean rounds in a row)" --> D
-    V2 -- "no (high: confirmation round still needed → V)" --> D{"Register in
+    V2 -- "no, high, not yet confirmed: full-scope confirmation round" --> V
+    V2 -- "no, depth low or medium, or high already confirmed" --> D{"Register in
     taskmaster?"}
     D -- yes --> E["/sd-insert-taskmaster"]
     D -- no --> F
