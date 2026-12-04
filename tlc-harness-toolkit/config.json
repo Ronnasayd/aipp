@@ -59,6 +59,9 @@
     "enabled": true,
     "emptyDiffAntiShip": true
   },
+  "planGate": {
+    "enabled": true
+  },
   "rules": {
     "enabled": true
   },
