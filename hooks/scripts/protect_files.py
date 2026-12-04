@@ -1175,24 +1175,51 @@ def _extract_find_tagged(it: Iterator[str]) -> list[tuple[str, str]]:
 FIND_NAME_PREDICATES = frozenset(
     {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"}
 )
+FIND_REGEX_PREDICATES = frozenset({"-regex", "-iregex"})
+_REGEX_TOKEN = re.compile(r"\\(.)|\.\*|\.|[\^$]")
+# hazard: groups, alternation and quantifiers have no glob form; a regex using
+# them collapses to "*" so the find is checked as touching every file.
+_REGEX_UNTRANSLATABLE = re.compile(r"[()|+?{}]")
+
+
+def find_regex_to_glob(regex: str) -> str:
+    r"""Turn a find -regex value into the glob it matches.
+
+    Args:
+        regex: Value given to -regex/-iregex.
+
+    Returns:
+        str: Glob form: `.*` -> `*`, `.` -> `?`, `\x` -> `x`, anchors dropped;
+            "*" when the regex uses syntax a glob cannot express.
+    """
+    glob = _REGEX_TOKEN.sub(
+        lambda m: m.group(1) or {".*": "*", ".": "?"}.get(m.group(0), ""), regex
+    )
+    if _REGEX_UNTRANSLATABLE.search(_REGEX_TOKEN.sub("", regex)):
+        return "*"
+    return glob
 
 
 def _find_name_globs(args: list[str]) -> list[str]:
-    """Collect the glob values of find's name/path predicates.
+    """Collect the glob values of find's name/path/regex predicates.
 
     Args:
         args: find's arguments after the `find` token.
 
     Returns:
-        Globs given to -name/-iname/-path/-ipath/-wholename/-iwholename.
+        Globs given to -name/-iname/-path/-ipath/-wholename/-iwholename, plus
+        -regex/-iregex values translated to globs.
     """
     globs = []
     it = iter(args)
     for arg in it:
-        if arg in FIND_NAME_PREDICATES:
+        if arg in FIND_NAME_PREDICATES or arg in FIND_REGEX_PREDICATES:
             value = next(it, None)
-            if value is not None:
-                globs.append(value)
+            if value is None:
+                continue
+            globs.append(
+                find_regex_to_glob(value) if arg in FIND_REGEX_PREDICATES else value
+            )
     return globs
 
 

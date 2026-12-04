@@ -219,6 +219,15 @@
       "expect_pattern": "*.pem"
     },
     {
+      "name": "bash_find_regex_delete_pem_denied",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "find . -regex '.*\\.pem' -delete"
+      },
+      "expect": "deny",
+      "expect_pattern": "*.pem"
+    },
+    {
       "name": "bash_docker_cp_kube_config_denied",
       "tool_name": "Bash",
       "tool_input": {
@@ -762,10 +771,7 @@
       "tool_input": {
         "relative_path": "some_file.py",
         "options": {
-          "extra": [
-            ".env",
-            "unrelated"
-          ]
+          "extra": [".env", "unrelated"]
         }
       },
       "expect": "deny",

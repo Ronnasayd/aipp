@@ -23,9 +23,8 @@
       },
       "expect_output": true,
       "expect_pattern": "ultracave",
-      "cache_files": [
-        "/tmp/subagent_guidelines_{short_id}"
-      ]
+      "cache_files": ["/tmp/subagent_guidelines_{short_id}"],
+      "requires": [".claude/hooks/markdown"]
     },
     {
       "name": "task_tool_case_insensitive_injects_guidelines",
@@ -35,9 +34,8 @@
       },
       "expect_output": true,
       "expect_pattern": "ultracave",
-      "cache_files": [
-        "/tmp/subagent_guidelines_{short_id}"
-      ]
+      "cache_files": ["/tmp/subagent_guidelines_{short_id}"],
+      "requires": [".claude/hooks/markdown"]
     }
   ]
 }

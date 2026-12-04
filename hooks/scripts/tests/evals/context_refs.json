@@ -13,9 +13,7 @@
         "session_id": "evalctx01"
       },
       "expect_output": false,
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"]
     },
     {
       "name": "no_file_path_no_output",
@@ -25,25 +23,19 @@
         "session_id": "evalctx02"
       },
       "expect_output": false,
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"]
     },
     {
       "name": "malformed_json_no_output",
       "raw_stdin": "{not valid json",
       "expect_output": false,
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"]
     },
     {
       "name": "empty_stdin_no_output",
       "raw_stdin": "",
       "expect_output": false,
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"]
     },
     {
       "name": "unmatched_glob_no_output",
@@ -55,9 +47,7 @@
         "session_id": "evalctx03"
       },
       "expect_output": false,
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"]
     },
     {
       "name": "py_edit_matches_ref",
@@ -70,9 +60,8 @@
       },
       "expect_output": true,
       "expect_pattern": "python.instructions.md",
-      "cache_files": [
-        "/tmp/context_refs_cache/{short_id}.json"
-      ]
+      "cache_files": ["/tmp/context_refs_cache/{short_id}.json"],
+      "requires": [".claude/context-refs.json"]
     },
     {
       "name": "cache_suppresses_repeat_within_refresh_window",

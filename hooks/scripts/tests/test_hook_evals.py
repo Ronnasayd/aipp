@@ -72,10 +72,22 @@ def test_hook_eval_case(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    # why: .claude/ is written by the installer and is not in git, so CI has
+    # none of it; cases that read it list the paths in "requires".
+    root = RUNNER.REPO_ROOT
+    missing = [p for p in case.get("requires", []) if not (root / p).exists()]
+    if missing:
+        pytest.skip(f"installer artifacts missing: {', '.join(missing)}")
     # why: the user's PROTECT_FILES_* allowlists would change protect_files
     # verdicts; cases that need one set it through their "env" field.
     env = {k: v for k, v in RUNNER.ENV.items() if not k.startswith("PROTECT_FILES_")}
-    monkeypatch.setattr(RUNNER, "ENV", {**env, "HOME": str(home)})
+    # why: hooks like smart_approve read $CLAUDE_CONFIG_DIR/settings.json; the
+    # tracked claude/ dir is what the installer links there, and CI has it.
+    monkeypatch.setattr(
+        RUNNER,
+        "ENV",
+        {**env, "HOME": str(home), "CLAUDE_CONFIG_DIR": str(root / "claude")},
+    )
 
     spec = json.loads(eval_path.read_text(encoding="utf-8"))
     hook_path = RUNNER.HOOKS_DIR / spec["hook"]

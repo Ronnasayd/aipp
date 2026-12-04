@@ -26,6 +26,11 @@ mode "stdout" (hooks that print JSON/context to stdout, always exit 0):
     expect_pattern  optional substr required in stdout
     cache_files     optional list[str] of cache file paths (supports "{session_id}"
                      and "{short_id}" placeholders) to delete before running
+
+Any mode:
+    requires        optional list[str] of repo-relative paths the case reads
+                     (installer artifacts under .claude/); test_hook_evals.py
+                     skips the case when one is missing, as in CI
 """
 
 import json

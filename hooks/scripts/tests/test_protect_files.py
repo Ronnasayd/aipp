@@ -112,6 +112,7 @@ ALLOWED_COMMANDS = [
     "find . -iname '*.env'",
     "find . -name '.env' -o -name '*.pem'",
     "find . -name '*.pyc' -delete",
+    "find . -regex '.*\\.pyc' -delete",
     # why: only find's own name globs count, not words after a shell operator
     "find . -name '*.tmp' -delete && echo -name '*.pem'",
     # why: a trailing name predicate with no value is not a glob
@@ -163,6 +164,10 @@ DENIED_COMMANDS = [
     "find . -ipath '*/id_rsa' -delete",
     "find . -wholename './x/.env' -delete",
     "find . -iwholename './x/.env' -delete",
+    "find . -regex '.*\\.pem' -delete",
+    "find . -iregex '.*/\\.env' -exec cat {} \\;",
+    "find . -regex '^.*/id_rsa$' -delete",
+    "find . -regex '.*\\.(pem|key)' -delete",
     "cp README.md .claude/skills/s/",
     "cp -t .claude/skills/s README.md",
     "cp .env sub/",
@@ -221,3 +226,20 @@ def test_write_deny_source_label_is_write(sandbox) -> None:
     _, deny = run_hook(sandbox, {"command": "echo x > .git/hooks/pre-commit"})
     assert deny is not None
     assert deny["source"] == "command_write"
+
+
+@pytest.mark.parametrize(
+    ("regex", "glob"),
+    [
+        (r".*\.pem", "*.pem"),
+        (r"^.*/id_rsa$", "*/id_rsa"),
+        (r"./x/.env", "?/x/?env"),
+        (r".*\.(pem|key)", "*"),
+        (r".*\.pe+m", "*"),
+    ],
+)
+def test_find_regex_to_glob(regex: str, glob: str) -> None:
+    """find -regex values become the glob the protected-path check matches."""
+    import protect_files  # pylint: disable=import-outside-toplevel
+
+    assert protect_files.find_regex_to_glob(regex) == glob
