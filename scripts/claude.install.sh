@@ -209,7 +209,8 @@ if ! git -C "$LOCAL" rev-parse --git-dir &>/dev/null; then
   echo "Warning: $LOCAL não é um repositório git, pulando 'lefthook install'." >&2
 elif command -v lefthook &>/dev/null; then
   # why: top-level keys of lefthook.yml are the hooks lefthook will overwrite; non-hook keys match no file
-  (cd "$LOCAL" && mapfile -t hooks < <(grep -oE '^[a-z-]+:' lefthook.yml | tr -d :) && bash "$SOURCE/lefthook/scripts/legacy_hooks.sh" preserve "${hooks[@]}" && lefthook install)
+  # why: read loop, not mapfile, because macOS /bin/bash 3.2 has no mapfile
+  (cd "$LOCAL" && hooks=() && while IFS= read -r h; do hooks+=("$h"); done < <(grep -oE '^[a-z-]+:' lefthook.yml | tr -d :) && bash "$SOURCE/lefthook/scripts/legacy_hooks.sh" preserve "${hooks[@]}" && lefthook install)
 else
   echo "Warning: lefthook não encontrado no PATH, pulando 'lefthook install'." >&2
 fi

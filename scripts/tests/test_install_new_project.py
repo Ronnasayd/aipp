@@ -82,6 +82,42 @@ def test_lefthook_install_skipped_outside_git(tmp_path):
     assert result.returncode == 0
 
 
+def test_lefthook_install_preserves_hooks_without_mapfile(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "lefthook"
+    fake.write_text("#!/bin/sh\necho CALLED\n", encoding="utf-8")
+    fake.chmod(0o755)
+    source = tmp_path / "src"
+    (source / "lefthook" / "scripts").mkdir(parents=True)
+    stub = source / "lefthook" / "scripts" / "legacy_hooks.sh"
+    stub.write_text('echo "PRESERVE $*"\n', encoding="utf-8")
+    local = tmp_path / "proj"
+    local.mkdir()
+    subprocess.run(["git", "init", "-q", str(local)], check=True)
+    config = (SCRIPTS.parent / "lefthook" / "lefthook.yml").read_text(encoding="utf-8")
+    (local / "lefthook.yml").write_text(config, encoding="utf-8")
+    # why: macOS /bin/bash is 3.2, which has no mapfile builtin
+    result = subprocess.run(
+        ["bash", "-c", "enable -n mapfile\n" + _lefthook_block()],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "LOCAL": str(local),
+            "SOURCE": str(source),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    hooks = (
+        "pre-commit commit-msg post-commit post-checkout"
+        " post-merge post-rewrite pre-push"
+    )
+    assert f"PRESERVE preserve {hooks}" in result.stdout
+    assert "CALLED" in result.stdout
+
+
 def _harness_block() -> str:
     text = (SCRIPTS / "claude.install.sh").read_text(encoding="utf-8")
     start = text.index('mkdir -p "$LOCAL/.tlc/harness"')
