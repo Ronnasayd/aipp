@@ -4,27 +4,33 @@ A toolkit that gives AI coding agents specialized roles, reusable skills and str
 
 ![Python](https://img.shields.io/badge/python-%E2%89%A53.11-blue)
 ![uv](https://img.shields.io/badge/managed%20with-uv-6c47ff)
+[![Tests](https://github.com/Ronnasayd/aipp/actions/workflows/tests.yml/badge.svg)](https://github.com/Ronnasayd/aipp/actions/workflows/tests.yml)
+[![Semantic version bump](https://github.com/Ronnasayd/aipp/actions/workflows/semantic-version-bump.yml/badge.svg)](https://github.com/Ronnasayd/aipp/actions/workflows/semantic-version-bump.yml)
+[![Claude security review](https://github.com/Ronnasayd/aipp/actions/workflows/claude-security-review.yml/badge.svg)](https://github.com/Ronnasayd/aipp/actions/workflows/claude-security-review.yml)
 
 ## What's included
 
-- [`agents/`](agents/): persona definitions with behavioral instructions.
+- [`agents/`](agents/): role-based agent definitions (developer, explorer, planner, QA, reviewer) with behavioral instructions.
 - [`skills/`](skills/): reusable capabilities (workflows, style guides, analysis patterns).
 - [`commands/`](commands/): slash-command templates.
-- [`instructions/`](instructions/): domain rules and conventions per language or framework.
+- [`instructions/`](instructions/): domain rules and conventions per language, framework or concern (for example HTTP or agent behavior).
 - [`hooks/`](hooks/): hook scripts wired into the agent harnesses.
 - [`src/`](src/): MCP servers and Python tooling.
 
 ## Requirements
 
-- `git`, `curl`, [`uv`](https://docs.astral.sh/uv/), Node.js 24 or newer, and the Claude CLI.
-- Tested on Linux. macOS support is partial: one bundled tool download only targets Linux x86_64.
+- `git`, `curl` and the Claude CLI must already be installed. The installer does not check them; `aipp --doctor` checks `git` and `claude`.
+- [`uv`](https://docs.astral.sh/uv/) and Node.js 24 or newer are installed by the bootstrap if they are missing (Node through asdf). If Node is still older than 24, the harness-toolkit step is skipped.
+- Tested on Linux. macOS support is partial: two bundled downloads (lefthook and asdf) only target Linux x86_64.
 - Everything else the bootstrap downloads is listed in [External tools](docs/external-tools.md).
 
 > [!WARNING]
 > The installer changes files outside this repo.
 >
-> - It edits your shell startup files (`~/.zshrc` and `~/.bashrc`): `PATH`, `AI_PROJECT_ROOT_DIR`, `CLAUDE_CONFIG_DIR` and the alias file are added.
-> - Global harness config files become symlinks into this repo (`~/.claude/settings.json`, `~/.gemini/settings.json`, `~/.copilot/mcp-config.json`, `~/.copilot/config.json`). A regular file already at one of these paths is kept beside it as `<path>.bak`; a folder at that path is left untouched and a warning is printed.
+> - It edits your shell startup files (`~/.zshrc` and `~/.bashrc`): `PATH`, `AI_PROJECT_ROOT_DIR`, `CLAUDE_CONFIG_DIR` and a `source` line for the alias file are added. If Node is older than 24, an asdf shims `PATH` line is also added.
+> - It moves `~/.claude.json` to `~/.claude/.claude.json`.
+> - Global harness config files become symlinks into this repo (`~/.claude/settings.json`, `~/.gemini/settings.json`, `~/.copilot/mcp-config.json`, `~/.copilot/config.json`, `~/.claude/dev-mods/<mod>`, `~/.local/bin/codex-tool-history`). A regular file already at one of these paths is kept beside it as `<path>.bak`; a folder at that path is left untouched and a warning is printed.
+> - The Gemini and Codex backends also link `~/.gemini/.geminignore`, `~/.gemini/policies`, `~/.gemini/mcp-server-enablement.json`, `~/.codex/skills/*`, `~/.codex/prompts/*` and `~/.codex/instructions/*.instructions.md`. These links do **not** make a `.bak`: an existing Gemini file at those paths is deleted.
 
 ## Quickstart
 
@@ -38,13 +44,15 @@ cd ~/aipp
 bash install.sh
 ```
 
-`install.sh` has no `--yes` flag. To auto-answer `y` to prompts from the tools it calls (`serena init`, `rtk init`, `claude plugin install`, `tlc harness install`), pipe `yes` into it:
+On the first run (when `~/.local/bin/aipp` does not exist yet), `install.sh` ignores all flags and only runs the bootstrap.
+
+`install.sh` has no `--yes` flag. For each missing tool it asks `[Y/n]` before it installs it. The tools it calls (`serena init`, `rtk init`, `claude plugin install`, `tlc harness install`) can also prompt. To auto-answer `y`, pipe `yes` into it:
 
 ```sh
 yes | bash install.sh
 ```
 
-This answers `y` to every prompt, including ones that default to "no". Tools that read from `/dev/tty` ignore the pipe and still prompt.
+The pipe answers the `[Y/n]` prompts of the installer. `sudo` still asks for your password on the terminal. Prompts from the external tools are not verified.
 
 **2. Per project**, run `aipp` from the project root with a backend flag:
 
@@ -53,36 +61,38 @@ cd ~/my-project
 aipp --claude
 ```
 
-| Flag            | Effect                                                                                                                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--all`         | Install every backend (default with no flag)                                                                                                                                                       |
-| `--claude`      | Install the Claude backend; also commits pending `~/.ai-memory/data/wiki` changes in the background and pushes them only when `AI_MEMORY_WIKI_SYNC=1` is set (log: `/tmp/ai-memory-wiki-sync.log`) |
-| `--copilot`     | Install the Copilot backend                                                                                                                                                                        |
-| `--gemini`      | Install the Gemini backend                                                                                                                                                                         |
-| `--codex`       | Install the Codex backend                                                                                                                                                                          |
-| `--antigravity` | Install the Antigravity backend                                                                                                                                                                    |
-| `--taskmaster`  | Install the taskmaster config                                                                                                                                                                      |
-| `--gitignore`   | Install the gitignore entries                                                                                                                                                                      |
-| `--clean`       | Remove the symlinks created by the install scripts                                                                                                                                                 |
-| `--help`, `-h`  | Show the help screen                                                                                                                                                                               |
+| Flag            | Effect                                                                                                                                                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--all`         | Install every backend (default with no flag)                                                                                                                                                                                                                                |
+| `--claude`      | Install the Claude backend. Any run that includes Claude (`--claude`, `--all` or no flag) also commits pending `~/.ai-memory/data/wiki` changes in the background and pushes them only when `AI_MEMORY_WIKI_SYNC=1` is set (log: `${TMPDIR:-/tmp}/ai-memory-wiki-sync.log`) |
+| `--copilot`     | Install the Copilot backend                                                                                                                                                                                                                                                 |
+| `--gemini`      | Install the Gemini backend                                                                                                                                                                                                                                                  |
+| `--codex`       | Install the Codex backend                                                                                                                                                                                                                                                   |
+| `--antigravity` | Install the Antigravity backend                                                                                                                                                                                                                                             |
+| `--taskmaster`  | Install the taskmaster config                                                                                                                                                                                                                                               |
+| `--gitignore`   | Add `.sessions/*`, `.agentsignore` and `.skillsignore` to `.git/info/exclude` (not to `.gitignore`)                                                                                                                                                                         |
+| `--auto`        | With `--claude`: set `AIPP_AUTONOMOUS=1` in `.claude/settings.local.json` (without it, the value is removed)                                                                                                                                                                |
+| `--clean`       | Remove the symlinks created by the install scripts, plus `skills-lock.json` and the project `.tlc/` folder, and run `lefthook uninstall`. With a backend flag, clean only that backend. Does not reinstall                                                                  |
+| `--doctor`      | Check system health (tools, symlinks, env, plugins, project links). Runs at once; later flags are ignored                                                                                                                                                                   |
+| `--help`, `-h`  | Show the help screen                                                                                                                                                                                                                                                        |
 
 To run the tests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it works
 
-`aipp <flag>` symlinks the agents, skills, commands and instructions into the project's harness folder (for example `.claude/`). Which items are linked is a per-project toggle stored in `$CLAUDE_CONFIG_DIR/aipp-settings.json`, seeded from the repo defaults the first time a project is installed. The `mif` alias opens a selection tool that enables or disables items; `mia` runs it and then installs the Claude backend.
+`aipp <flag>` symlinks the agents, skills, commands and instructions into the project's harness folder (for example `.claude/`). The Claude backend also links the hooks, `.mcp.json`, `lefthook.yml` and `context-refs.json`. Which skills, agents and instructions are linked is a per-project toggle stored in `~/.claude/aipp-settings.json`. On every `aipp` run, items missing from that file are added from the repo defaults ([`claude/aipp-default-settings.json`](claude/aipp-default-settings.json)); existing values are not changed. The `mif` alias opens a selection tool that enables or disables items; `mia` runs it and then installs the Claude backend.
 
 ## Handy aliases
 
 Defined in [`.aipp.alias.zshrc`](.aipp.alias.zshrc) and sourced from your shell startup files:
 
-| Alias               | What it does                                                        |
-| ------------------- | ------------------------------------------------------------------- |
-| `mif`               | Toggle skills, agents and instructions for the current project      |
-| `mia`               | Run `mif`, then `aipp --claude`                                     |
-| `ats`, `ata`, `atr` | Show enabled skills, agents and instructions of the current project |
-| `lgh`               | Follow the hooks log                                                |
-| `aij`               | Run the `ai-jail` sandbox script                                    |
+| Alias               | What it does                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `mif`               | Toggle skills, agents and instructions for the current project                          |
+| `mia`               | Run `mif`, then `aipp --claude`                                                         |
+| `ats`, `ata`, `atr` | Show skills, agents or instructions of the current project; enabled items are marked ✅ |
+| `lgh`               | Follow the hooks log                                                                    |
+| `aij`               | Run the `ai-jail` sandbox script                                                        |
 
 ## Uninstall
 
@@ -90,9 +100,9 @@ Defined in [`.aipp.alias.zshrc`](.aipp.alias.zshrc) and sourced from your shell 
 bash uninstall.sh
 ```
 
-It removes the `aipp` command, runs the harness uninstall, and strips the lines the installer added to `~/.zshrc` and `~/.bashrc` (each edited file is saved as `<rc>.bak`).
+It removes the `aipp` command, runs `tlc harness uninstall --purge --yes` (no confirmation, only if `tlc` is installed), and removes the `source .aipp.alias.zshrc`, `AI_PROJECT_ROOT_DIR` and `CLAUDE_CONFIG_DIR` lines from `~/.zshrc` and `~/.bashrc` (each edited file is saved as `<rc>.bak`). The `PATH` lines stay.
 
-It does **not** restore your `.bak` config files; the global config paths stay as symlinks into this repo. To restore one by hand:
+It does **not** remove the installed tools, the Claude plugins or the links inside your projects (use `aipp --clean` in each project before you uninstall). It does **not** restore your `.bak` config files; the global config paths stay as symlinks into this repo. To restore one by hand:
 
 ```sh
 mv ~/.claude/settings.json.bak ~/.claude/settings.json
@@ -102,13 +112,16 @@ mv ~/.claude/settings.json.bak ~/.claude/settings.json
 
 - `agents/`, `skills/`, `commands/`, `instructions/`, `hooks/`: the shared catalog described above.
 - `src/`: MCP servers and Python tooling.
-- `scripts/`: install, clean and setup scripts per harness.
+- `scripts/`: install and clean scripts per harness, shared helpers and their tests.
 - `claude/`, `gemini/`, `github-copilot/`, `antigravity/`: harness-specific configs and settings.
 - `taskmaster/`: task tracking config.
 - `docs/`: reference and supporting documentation.
 - `docker/`: Docker compose configs (for example the LiteLLM proxy).
 - `legacy/`: archived configs kept for reference.
-- `tlc-harness-toolkit/`: TLC harness tooling and config.
+- `tlc-harness-toolkit/`: TLC harness config and rules.
+- `lefthook/`: git hook config and scripts (commit rules).
+- `.github/`: CI workflows.
+- `.specs/`: feature specs.
 - `install.sh`, `uninstall.sh`: entry-point installer and uninstaller.
 
 ## Reference
