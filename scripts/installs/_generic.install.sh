@@ -20,6 +20,19 @@ pkg_install() {
     fi
 }
 
+# Prints "<os> <arch>" for release downloads: os from `uname -s` in lower
+# case (linux, darwin), arch normalized to amd64 or arm64.
+host_platform() {
+    local os arch
+    os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    arch="$(uname -m)"
+    case "$arch" in
+        x86_64 | amd64) arch="amd64" ;;
+        aarch64 | arm64) arch="arm64" ;;
+    esac
+    echo "$os $arch"
+}
+
 # Generic installer helper: checks if a CLI is present, prompts to install if not.
 # Usage: install_tool <bin_name> <version_cmd> <install_cmd> [post_install_cmd]
 install_tool() {

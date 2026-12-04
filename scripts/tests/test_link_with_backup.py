@@ -63,12 +63,18 @@ def test_regular_file_dst_is_backed_up_then_linked(tmp_path):
     assert dst.readlink() == src
 
 
-def test_existing_bak_is_overwritten_by_current_file(tmp_path):
+def test_existing_bak_is_kept_and_new_backup_gets_timestamp(tmp_path):
     src, dst = _src(tmp_path), tmp_path / "dst.json"
     Path(f"{dst}.bak").write_text("old backup", encoding="utf-8")
     dst.write_text("current", encoding="utf-8")
-    assert _link(src, dst).returncode == 0
-    assert Path(f"{dst}.bak").read_text(encoding="utf-8") == "current"
+    result = _link(src, dst)
+    assert result.returncode == 0
+    assert Path(f"{dst}.bak").read_text(encoding="utf-8") == "old backup"
+    stamped = list(tmp_path.glob("dst.json.bak.*"))
+    assert len(stamped) == 1
+    assert stamped[0].read_text(encoding="utf-8") == "current"
+    assert result.stdout.strip() == f"backup: {dst} -> {stamped[0]}"
+    assert dst.readlink() == src
 
 
 def test_directory_dst_is_untouched_and_fails(tmp_path):
@@ -138,6 +144,24 @@ def test_claude_installer_links_settings_through_helper():
 def test_gemini_installer_links_settings_through_helper():
     dst = "$HOME/$DEFAULT_FOLDER/settings.json"
     args = f'"$SOURCE/gemini/settings.json" "{dst}"'
+    _assert_links_without_rm("gemini.install.sh", args, dst)
+
+
+def test_gemini_installer_links_geminignore_through_helper():
+    dst = "$HOME/$DEFAULT_FOLDER/.geminignore"
+    args = f'"$SOURCE/gemini/.geminignore" "{dst}"'
+    _assert_links_without_rm("gemini.install.sh", args, dst)
+
+
+def test_gemini_installer_links_policies_through_helper():
+    dst = "$HOME/$DEFAULT_FOLDER/policies"
+    args = f'"$SOURCE/gemini/policies" "{dst}"'
+    _assert_links_without_rm("gemini.install.sh", args, dst)
+
+
+def test_gemini_installer_links_mcp_enablement_through_helper():
+    dst = "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json"
+    args = f'"$SOURCE/gemini/mcp-server-enablement.json" "{dst}"'
     _assert_links_without_rm("gemini.install.sh", args, dst)
 
 

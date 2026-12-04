@@ -37,7 +37,7 @@ def _fake_source(tmp_path: Path) -> Path:
     return source
 
 
-def _run_first_install(tmp_path: Path) -> subprocess.CompletedProcess:
+def _run_first_install(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
     source = _fake_source(tmp_path)
     home, bindir, project = tmp_path / "home", tmp_path / "bin", tmp_path / "proj"
     for d in (home / ".local/bin", bindir, project):
@@ -56,7 +56,7 @@ def _run_first_install(tmp_path: Path) -> subprocess.CompletedProcess:
         "TMPDIR": str(tmp_path),
     }
     return subprocess.run(
-        ["bash", str(home / ".local/bin/aipp"), "--claude"],
+        ["bash", str(home / ".local/bin/aipp"), *(args or ("--claude",))],
         env=env,
         cwd=project,
         capture_output=True,
@@ -120,3 +120,46 @@ def test_claude_install_starts_wiki_sync(tmp_path: Path) -> None:
         time.sleep(0.1)
     assert flag.exists()
     assert log.read_text(encoding="utf-8") == "synced\noops\n"
+
+
+def test_all_plus_backend_runs_each_backend_once(tmp_path: Path) -> None:
+    r = _run_first_install(tmp_path, "--all", "--claude")
+    assert r.stdout.count("Running claude install...") == 1, r.stdout
+
+
+def test_backend_before_all_still_runs_once(tmp_path: Path) -> None:
+    r = _run_first_install(tmp_path, "--claude", "--all")
+    assert r.stdout.count("Running claude install...") == 1, r.stdout
+
+
+def test_help_lists_antigravity_and_no_reinstall_claim(tmp_path: Path) -> None:
+    r = _run_first_install(tmp_path, "--help")
+    assert "--antigravity" in r.stdout
+    assert "Clean and reinstall" not in r.stdout
+
+
+def _run_bootstrap(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
+    """First-ever run: no ~/.local/bin/aipp link yet, `claude` not on PATH."""
+    source = _fake_source(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    return subprocess.run(
+        ["bash", "install.sh", *args],
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        cwd=source,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_bootstrap_stops_when_prerequisite_missing(tmp_path: Path) -> None:
+    r = _run_bootstrap(tmp_path)
+    assert r.returncode != 0
+    assert "missing required command: claude" in r.stderr
+    assert not (tmp_path / "home/.local/bin/aipp").exists()
+
+
+def test_bootstrap_warns_that_flags_are_ignored(tmp_path: Path) -> None:
+    r = _run_bootstrap(tmp_path, "--claude")
+    assert "ignored on first install" in r.stderr

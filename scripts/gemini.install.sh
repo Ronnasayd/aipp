@@ -97,25 +97,16 @@ EOF
 #######################################################################################
 link_with_backup "$SOURCE/gemini/settings.json" "$HOME/$DEFAULT_FOLDER/settings.json"
 #######################################################################################
-if [ -L "$HOME/$DEFAULT_FOLDER/.geminignore" ] || [ -f "$HOME/$DEFAULT_FOLDER/.geminignore" ]; then
-rm $HOME/$DEFAULT_FOLDER/.geminignore
-fi
-ln -s "$SOURCE/gemini/.geminignore" "$HOME/$DEFAULT_FOLDER/.geminignore"
+link_with_backup "$SOURCE/gemini/.geminignore" "$HOME/$DEFAULT_FOLDER/.geminignore"
 #######################################################################################
 if [ -L "$LOCAL/$DEFAULT_FOLDER/commands/scripts" ] || [ -d "$LOCAL/$DEFAULT_FOLDER/commands/scripts" ]; then
 rm -rf $LOCAL/$DEFAULT_FOLDER/commands/scripts
 fi
 ln -s "$SOURCE/commands/scripts"* "$LOCAL/$DEFAULT_FOLDER/commands/scripts"
 #######################################################################################
-if [ -L "$HOME/$DEFAULT_FOLDER/policies" ] || [ -f "$HOME/$DEFAULT_FOLDER/policies" ]; then
-rm $HOME/$DEFAULT_FOLDER/policies
-fi
-ln -s "$SOURCE/gemini/policies"* "$HOME/$DEFAULT_FOLDER/policies"
+link_with_backup "$SOURCE/gemini/policies" "$HOME/$DEFAULT_FOLDER/policies"
 #######################################################################################
-if [ -L "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json" ] || [ -f "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json" ]; then
-rm $HOME/$DEFAULT_FOLDER/mcp-server-enablement.json
-fi
-ln -s "$SOURCE/gemini/mcp-server-enablement.json" "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json"
+link_with_backup "$SOURCE/gemini/mcp-server-enablement.json" "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json"
 #######################################################################################
 mkdir -p $LOCAL/$DEFAULT_FOLDER/skills/
 find "$LOCAL/$DEFAULT_FOLDER/skills" -maxdepth 1 -type l | while read -r link; do

@@ -30,6 +30,25 @@ git_exclude() {
   done
 }
 
+# Undo git_exclude: drop each pattern and the `**/` copy git_exclude added.
+git_unexclude() {
+  local pattern
+  [ -n "$GIT_EXCLUDE" ] && [ -f "$GIT_EXCLUDE" ] || return 0
+  for pattern in "$@"; do
+    _git_unexclude_one "$pattern"
+    case "$pattern" in
+      '**/'* | /*) ;;
+      */?*)        _git_unexclude_one "**/$pattern" ;;
+    esac
+  done
+}
+
+_git_unexclude_one() {
+  # why: grep exits 1 when every line is dropped; the empty result is still correct
+  grep -vxF "$1" "$GIT_EXCLUDE" > "$GIT_EXCLUDE.tmp" || true
+  mv "$GIT_EXCLUDE.tmp" "$GIT_EXCLUDE"
+}
+
 # Absolute path to something under the real (per-worktree) git dir, e.g. hooks.
 git_path() {
   local d
