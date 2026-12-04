@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from golang_lint import maybe_run_golang_lint
 from php_lint import maybe_run_php_lint
 from python_lint import maybe_run_python_lint
+from shell_lint import maybe_run_shell_lint
 from typescript_lint import maybe_run_typescript_lint
 from utils import (
     find_project_root,
@@ -40,6 +41,8 @@ _LINT_DISPATCH: dict[str, Callable[..., dict]] = {
     ".tsx": maybe_run_typescript_lint,
     ".go": maybe_run_golang_lint,
     ".php": maybe_run_php_lint,
+    ".sh": maybe_run_shell_lint,
+    ".bash": maybe_run_shell_lint,
 }
 
 

@@ -33,6 +33,7 @@ import golang_lint  # noqa: E402
 import lint_changed  # noqa: E402
 import php_lint  # noqa: E402
 import python_lint  # noqa: E402
+import shell_lint  # noqa: E402
 import typescript_lint  # noqa: E402
 import utils  # noqa: E402
 
@@ -347,11 +348,14 @@ DISPATCHERS = [
     (typescript_lint.maybe_run_typescript_lint, {"typescript", "eslint", "jscpd"}),
     (golang_lint.maybe_run_golang_lint, {"govet", "golangci_lint", "gofmt", "jscpd"}),
     (php_lint.maybe_run_php_lint, {"phpstan", "jscpd"}),
+    (shell_lint.maybe_run_shell_lint, {"shellcheck", "jscpd"}),
 ]
 
 
 @pytest.mark.parametrize(
-    ("maybe_run", "keys"), DISPATCHERS, ids=["python", "typescript", "go", "php"]
+    ("maybe_run", "keys"),
+    DISPATCHERS,
+    ids=["python", "typescript", "go", "php", "shell"],
 )
 def test_maybe_run_empty_list_no_tools(
     repo: FakeRepo, maybe_run: Callable[..., dict], keys: set[str]
@@ -395,6 +399,10 @@ def _install_go(repo: FakeRepo) -> None:
         repo.fake(tool)
 
 
+def _install_shell(repo: FakeRepo) -> None:
+    repo.fake("shellcheck")
+
+
 LANGS = [
     Lang(
         "python",
@@ -427,6 +435,14 @@ LANGS = [
         "a b.go",
         ("gofmt",),
         _install_go,
+    ),
+    Lang(
+        "shell",
+        shell_lint,
+        shell_lint.maybe_run_shell_lint,
+        "a b.sh",
+        ("shellcheck",),
+        _install_shell,
     ),
 ]
 
@@ -847,3 +863,60 @@ def test_single_failing_root_stays_flat(
     assert len(repo.calls("gofmt")) == 1
     assert code == 1
     assert list(json.loads(out)) == ["ruff"]
+
+
+def test_shellcheck_called_once_json1(repo: FakeRepo) -> None:
+    files = [str(repo.write(n, "#!/bin/sh\n").resolve()) for n in ("a.sh", "b.bash")]
+    _install_shell(repo)
+
+    shell_lint.maybe_run_shell_lint(files, jscpd=False)
+
+    assert repo.calls("shellcheck") == [["--format=json1", *files]]
+
+
+def test_shellcheck_issues_parsed(repo: FakeRepo) -> None:
+    files = [str(repo.write("a.sh", "echo $x\n").resolve())]
+    report = {"comments": [{"file": files[0], "code": 2086, "level": "info"}]}
+    repo.fake("shellcheck", Fake(stdout=json.dumps(report), code=1))
+
+    result = shell_lint.maybe_run_shell_lint(files, jscpd=False)
+
+    assert _field(result, "shellcheck", "success") is False
+    assert _field(result, "shellcheck", "output") == report
+
+
+def test_shellcheck_missing_passes(
+    repo: FakeRepo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = [str(repo.write("a.sh", "echo\n").resolve())]
+    monkeypatch.setenv("PATH", str(repo.bin_dir))
+
+    result = shell_lint.maybe_run_shell_lint(files, jscpd=False)
+
+    assert _field(result, "shellcheck", "success") is True
+    assert _field(result, "shellcheck", "installed") is False
+
+
+def test_orchestrator_reports_shellcheck_failure(
+    repo: FakeRepo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = _dirty(repo, "lib.bash", "run.sh")
+    repo.fake("shellcheck", Fake(stdout='{"comments": [{"code": 2086}]}', code=1))
+    repo.fake("npx")
+
+    code, out = _run_main(capsys)
+
+    assert code == 1
+    assert json.loads(out)["shellcheck"]["success"] is False
+    assert repo.calls("shellcheck") == [["--format=json1", *files]]
+
+
+def test_shell_single_file_runs_jscpd(repo: FakeRepo) -> None:
+    target = str(repo.write("a.sh", "echo\n").resolve())
+    _install_shell(repo)
+    repo.fake("npx")
+
+    result = shell_lint.maybe_run_shell_lint([target])
+
+    assert [call[0] for call in repo.calls("npx")] == ["jscpd"]
+    assert _success(result, "jscpd") is True
