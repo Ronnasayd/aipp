@@ -17,6 +17,7 @@ TOOLS = [
     "codebase-memory-mcp",
     "bat",
     "fzf",
+    "shellcheck",
     "lefthook",
     "ai-memory",
     "tlc",
@@ -128,6 +129,13 @@ def test_missing_optional_tool_only_warns(tmp_path):
     assert "[warn] codebase-memory-mcp" in r.stdout
 
 
+def test_shellcheck_is_checked(tmp_path):
+    # why: /usr/bin is on the test PATH; a missing stub would hit host shellcheck
+    source, _, env = _healthy(tmp_path)
+    r = _run(source, env, tmp_path)
+    assert "[ok]   shellcheck" in r.stdout
+
+
 def test_old_node_warns(tmp_path):
     source, bindir, env = _healthy(tmp_path)
     _stub(bindir, "node", "echo v20.0.0")
@@ -227,7 +235,7 @@ def test_global_settings_not_linked_fails(tmp_path):
     link.write_text("{}", encoding="utf-8")
     r = _run(source, env, tmp_path)
     assert r.returncode == 1
-    assert "[fail] ~/.claude/settings.json" in r.stdout
+    assert f"[fail] {env['HOME']}/.claude/settings.json" in r.stdout
 
 
 def test_dev_mod_not_linked_fails(tmp_path):

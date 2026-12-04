@@ -39,8 +39,8 @@ else
     if ! echo "$PATH" | tr ':' '\n' | grep -qx "$HOME/.local/bin"; then
       export PATH="$HOME/.local/bin:$PATH"
       for rc in ~/.bashrc ~/.zshrc; do
-        if [ -f "$rc" ] && ! grep -qF 'export PATH="$HOME/.local/bin:$PATH"' "$rc"; then
-          echo 'export PATH="$HOME/.local/bin:$PATH" # aipp' >> "$rc" && echo "~/.local/bin add at $rc [ok]"
+        if [ -f "$rc" ] && ! grep -qF "export PATH=\"\$HOME/.local/bin:\$PATH\"" "$rc"; then
+          echo "export PATH=\"\$HOME/.local/bin:\$PATH\" # aipp" >> "$rc" && echo "$HOME/.local/bin add at $rc [ok]"
         fi
       done
     fi
@@ -99,6 +99,7 @@ else
     install_tool "bat" "bat --version" "pkg_install bat"
     install_tool "jq" "jq --version" "pkg_install jq"
     install_tool "fzf" "fzf --version" "pkg_install fzf"
+    install_tool "shellcheck" "shellcheck --version" "pkg_install shellcheck"
     read -r HOST_OS HOST_ARCH < <(host_platform)
     LEFTHOOK_OS="Linux"; [ "$HOST_OS" = darwin ] && LEFTHOOK_OS="MacOS"
     LEFTHOOK_ARCH="x86_64"; [ "$HOST_ARCH" = arm64 ] && LEFTHOOK_ARCH="arm64"
@@ -112,8 +113,8 @@ else
       # why: asdf >= 0.16 resolves node via shims; they must be on PATH for this run and future shells.
       export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
       for rc in ~/.bashrc ~/.zshrc; do
-        if [ -f "$rc" ] && ! grep -q 'ASDF_DATA_DIR:-$HOME/.asdf}/shims' "$rc"; then
-          echo 'export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH" # aipp' >> "$rc" && echo "asdf shims add at $rc [ok]"
+        if [ -f "$rc" ] && ! grep -q "ASDF_DATA_DIR:-\$HOME/.asdf}/shims" "$rc"; then
+          echo "export PATH=\"\${ASDF_DATA_DIR:-\$HOME/.asdf}/shims:\$PATH\" # aipp" >> "$rc" && echo "asdf shims add at $rc [ok]"
         fi
       done
       asdf plugin list 2>/dev/null | grep -qx nodejs || asdf plugin add nodejs && echo "asdf nodejs plugin [ok]"
@@ -133,8 +134,9 @@ else
   fi
 fi
 
-export SOURCE="$(dirname "$SCRIPT_FILE")"
-export LOCAL="$(pwd)"
+SOURCE="$(dirname "$SCRIPT_FILE")"
+LOCAL="$(pwd)"
+export SOURCE LOCAL
 # why: first run appends CLAUDE_CONFIG_DIR to ~/.bashrc/~/.zshrc, but this shell has not sourced it yet
 export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 # echo $SOURCE
@@ -142,7 +144,7 @@ export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 
 # Shared git_exclude / git_path helpers (resolve real .git dir, handle subdirs).
 source "$SOURCE/scripts/_git-exclude.sh"
-chmod -R +x $SOURCE/hooks/scripts
+chmod -R +x "$SOURCE/hooks/scripts"
 
 
 # Function to display help
@@ -182,7 +184,7 @@ run_install() {
   local script=$1
   if [ -f "$SOURCE/scripts/${script}.install.sh" ]; then
     echo "Running ${script} install..."
-    $SOURCE/scripts/${script}.install.sh
+    "$SOURCE/scripts/${script}.install.sh"
   else
     echo "Warning: Script not found: $SOURCE/scripts/${script}.install.sh"
   fi
@@ -193,7 +195,7 @@ run_clean() {
   local script=$1
   if [ -f "$SOURCE/scripts/${script}.clean.sh" ]; then
     echo "Running ${script} clean..."
-    $SOURCE/scripts/${script}.clean.sh
+    "$SOURCE/scripts/${script}.clean.sh"
   else
     echo "Warning: Clean script not found: $SOURCE/scripts/${script}.clean.sh"
   fi
@@ -279,7 +281,7 @@ fi
 
 # Execute clean scripts if clean mode is active
 if [ "$CLEAN_MODE" = true ]; then
-  rm -rf $LOCAL/skills-lock.json
+  rm -rf "$LOCAL/skills-lock.json"
   for backend in "${BACKENDS[@]}"; do
     run_clean "$backend"
   done

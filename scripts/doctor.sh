@@ -19,7 +19,7 @@ check_tool() {
 
 echo "== tools"
 for t in uv git claude jq; do check_tool fail "$t"; done
-for t in serena rtk rag-rat codebase-memory-mcp bat fzf lefthook ai-memory tlc; do check_tool warn "$t"; done
+for t in serena rtk rag-rat codebase-memory-mcp bat fzf shellcheck lefthook ai-memory tlc; do check_tool warn "$t"; done
 node_major="$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1)"
 if [ -n "$node_major" ] && [ "$node_major" -ge "$MIN_NODE_MAJOR" ]; then
   ok "node v$node_major"
@@ -35,8 +35,8 @@ else
 fi
 if [ -d "$SOURCE/.venv" ]; then ok "venv"; else fail "venv missing: run 'uv sync --project $SOURCE'"; fi
 case ":$PATH:" in
-  *":$HOME/.local/bin:"*) ok "~/.local/bin in PATH" ;;
-  *) warn "~/.local/bin not in PATH" ;;
+  *":$HOME/.local/bin:"*) ok "$HOME/.local/bin in PATH" ;;
+  *) warn "$HOME/.local/bin not in PATH" ;;
 esac
 if [ "$(readlink -f "${AI_PROJECT_ROOT_DIR:-/nonexistent}" 2>/dev/null)" = "$(readlink -f "$SOURCE")" ]; then
   ok "AI_PROJECT_ROOT_DIR"
@@ -44,13 +44,13 @@ else
   warn "AI_PROJECT_ROOT_DIR is '${AI_PROJECT_ROOT_DIR:-unset}', expected $SOURCE"
 fi
 if [ -n "$CLAUDE_CONFIG_DIR" ]; then ok "CLAUDE_CONFIG_DIR"; else warn "CLAUDE_CONFIG_DIR unset"; fi
-if [ -e "$HOME/.aipp.alias.zshrc" ]; then ok "~/.aipp.alias.zshrc"; else warn "~/.aipp.alias.zshrc missing"; fi
+if [ -e "$HOME/.aipp.alias.zshrc" ]; then ok "$HOME/.aipp.alias.zshrc"; else warn "$HOME/.aipp.alias.zshrc missing"; fi
 
 echo "== claude config"
 if [ "$(readlink -f "$HOME/.claude/settings.json" 2>/dev/null)" = "$(readlink -f "$SOURCE/claude/settings.json")" ]; then
-  ok "~/.claude/settings.json"
+  ok "$HOME/.claude/settings.json"
 else
-  fail "~/.claude/settings.json does not point to $SOURCE/claude/settings.json: run 'aipp --claude'"
+  fail "$HOME/.claude/settings.json does not point to $SOURCE/claude/settings.json: run 'aipp --claude'"
 fi
 for mod_dir in "$SOURCE/claude/dev-mods/"*/; do
   [ -d "$mod_dir" ] || continue

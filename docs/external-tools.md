@@ -16,6 +16,7 @@ Non-native (non-coreutils) tools required or installed by this project's bash/py
 | `bat`                                                | Syntax-highlighted `cat` replacement                                                                            |
 | `jq`                                                 | JSON processor                                                                                                  |
 | `fzf`                                                | Fuzzy finder                                                                                                    |
+| `shellcheck`                                         | Shell script linter (used by the `shell_lint` hook)                                                             |
 | `lefthook`                                           | Git hooks manager                                                                                               |
 | `ai-memory`                                          | Persistent cross-session memory CLI                                                                             |
 | `asdf` (v0.18.0, Linux x86_64 binary)                | Installs Node.js when the installed Node is older than 24                                                       |
