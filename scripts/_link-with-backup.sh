@@ -1,5 +1,6 @@
 # Shared helper: symlink <dst> -> <src> without losing a regular file at <dst>.
-# A regular file is moved to <dst>.bak (overwriting an older .bak); symlinks
+# A regular file is moved to <dst>.bak, or to <dst>.bak.<timestamp> when an
+# older .bak exists (never overwritten); symlinks
 # hold no user data and are replaced; a directory is refused.
 # Source this file; do not execute it.
 
@@ -14,9 +15,12 @@ link_with_backup() {
   if [ -L "$dst" ]; then
     rm -f "$dst"
   elif [ -f "$dst" ]; then
-    mv -f "$dst" "$dst.bak"
-    echo "backup: $dst -> $dst.bak"
+    local bak="$dst.bak"
+    # invariant: an existing .bak holds the pre-AIPP config and is never overwritten
+    [ -e "$bak" ] && bak="$dst.bak.$(date +%Y%m%d%H%M%S)"
+    mv "$dst" "$bak"
+    echo "backup: $dst -> $bak"
   fi
-  # invariant: mv runs before ln, so an ln failure still leaves the original at $dst.bak
+  # invariant: mv runs before ln, so an ln failure still leaves the original at $bak
   ln -s "$src" "$dst"
 }

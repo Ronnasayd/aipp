@@ -22,7 +22,11 @@ def _run_cli(args, home_dir):
 
     SETTINGS_PATH ($CLAUDE_CONFIG_DIR/...) then never touches the real user config.
     """
-    env = {**os.environ, "HOME": str(home_dir)}
+    env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "CLAUDE_CONFIG_DIR": str(Path(home_dir) / ".claude"),
+    }
     return subprocess.run(
         [sys.executable, str(SCRIPT_PATH), *args],
         env=env,
@@ -30,6 +34,31 @@ def _run_cli(args, home_dir):
         text=True,
         check=False,
     )
+
+
+def _settings_path_under(env_overrides):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env.update(env_overrides)
+    code = "import aipp_settings; print(aipp_settings.SETTINGS_PATH)"
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        cwd=SCRIPT_PATH.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return Path(out.stdout.strip())
+
+
+def test_settings_path_follows_claude_config_dir(tmp_path):
+    path = _settings_path_under({"HOME": "/h", "CLAUDE_CONFIG_DIR": str(tmp_path)})
+    assert path == tmp_path / "aipp-settings.json"
+
+
+def test_settings_path_defaults_to_home_claude(tmp_path):
+    path = _settings_path_under({"HOME": str(tmp_path)})
+    assert path == tmp_path / ".claude" / "aipp-settings.json"
 
 
 def test_load_returns_empty_projects_for_missing_file(tmp_path):

@@ -11,6 +11,18 @@ if [ -L "$SCRIPT_FILE" ]; then
 else
   if [ ! -L "$HOME/.local/bin/aipp" ]; then
     echo "Running install script: $SCRIPT_FILE"
+    # why: the bootstrap exits before option parsing, so options would vanish silently
+    if [ $# -gt 0 ]; then
+      echo "Warning: options '$*' are ignored on first install; run 'aipp $*' after it finishes." >&2
+    fi
+    missing_cmd=false
+    for cmd in git curl claude; do
+      if ! command -v "$cmd" > /dev/null 2>&1; then
+        echo "Error: missing required command: $cmd" >&2
+        missing_cmd=true
+      fi
+    done
+    [ "$missing_cmd" = false ] || exit 1
     SOURCE="$(pwd)"
     source "$SOURCE/scripts/installs/_generic.install.sh"
     install_tool "uv" "uv --version" "curl -LsSf https://astral.sh/uv/install.sh | sh"
@@ -23,45 +35,51 @@ else
 
     mkdir -p ~/.local/bin
 
+    # why: sourcing ~/.zshrc from bash breaks on zsh-only syntax; export for this run instead
     if ! echo "$PATH" | tr ':' '\n' | grep -qx "$HOME/.local/bin"; then
-      echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-      source ~/.zshrc
-    fi
-    if ! echo "$PATH" | tr ':' '\n' | grep -qx "$HOME/.local/bin"; then
-      echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-      source ~/.bashrc
+      export PATH="$HOME/.local/bin:$PATH"
+      for rc in ~/.bashrc ~/.zshrc; do
+        if [ -f "$rc" ] && ! grep -qF 'export PATH="$HOME/.local/bin:$PATH"' "$rc"; then
+          echo 'export PATH="$HOME/.local/bin:$PATH" # aipp' >> "$rc" && echo "~/.local/bin add at $rc [ok]"
+        fi
+      done
     fi
 
-    sudo ln -s "$SOURCE/$SCRIPT_FILE" "$HOME/.local/bin/aipp"
+    ln -s "$SOURCE/$SCRIPT_FILE" "$HOME/.local/bin/aipp"
 
     if [ -f ~/.bashrc ] && ! grep -q "export AI_PROJECT_ROOT_DIR=\"$SOURCE\"" ~/.bashrc; then
-      echo "export AI_PROJECT_ROOT_DIR=\"$SOURCE\"" >> ~/.bashrc && echo "AI_PROJECT_ROOT_DIR add at .bashrc [ok]"
+      echo "export AI_PROJECT_ROOT_DIR=\"$SOURCE\" # aipp" >> ~/.bashrc && echo "AI_PROJECT_ROOT_DIR add at .bashrc [ok]"
     fi
     if [ -f ~/.bashrc ] && ! grep -q "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"" ~/.bashrc; then
-      echo "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"" >> ~/.bashrc && echo "CLAUDE_CONFIG_DIR add at .bashrc [ok]"
+      echo "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\" # aipp" >> ~/.bashrc && echo "CLAUDE_CONFIG_DIR add at .bashrc [ok]"
     fi
     if [ -f ~/.bashrc ] && ! grep -q "source $SOURCE/.aipp.alias.zshrc" ~/.bashrc; then
-      ln -s "$SOURCE/.aipp.alias.zshrc" "$HOME/.aipp.alias.zshrc"
-      echo "source $SOURCE/.aipp.alias.zshrc" >> ~/.bashrc && echo ".aipp.alias.zshrc add at .bashrc [ok]"
+      ln -sfn "$SOURCE/.aipp.alias.zshrc" "$HOME/.aipp.alias.zshrc"
+      echo "source $SOURCE/.aipp.alias.zshrc # aipp" >> ~/.bashrc && echo ".aipp.alias.zshrc add at .bashrc [ok]"
     fi
 
 
 
     if [ -f ~/.zshrc ] && ! grep -q "export AI_PROJECT_ROOT_DIR=\"$SOURCE\"" ~/.zshrc; then
-      echo "export AI_PROJECT_ROOT_DIR=\"$SOURCE\"" >> ~/.zshrc && echo "AI_PROJECT_ROOT_DIR add at .zshrc [ok]"
+      echo "export AI_PROJECT_ROOT_DIR=\"$SOURCE\" # aipp" >> ~/.zshrc && echo "AI_PROJECT_ROOT_DIR add at .zshrc [ok]"
     fi
     if [ -f ~/.zshrc ] && ! grep -q "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"" ~/.zshrc; then
-      echo "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\"" >> ~/.zshrc && echo "CLAUDE_CONFIG_DIR add at .zshrc [ok]"
+      echo "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\" # aipp" >> ~/.zshrc && echo "CLAUDE_CONFIG_DIR add at .zshrc [ok]"
     fi
     if [ -f ~/.zshrc ] && ! grep -q "source $SOURCE/.aipp.alias.zshrc" ~/.zshrc; then
-      ln -s "$SOURCE/.aipp.alias.zshrc" "$HOME/.aipp.alias.zshrc"
-      echo "source $SOURCE/.aipp.alias.zshrc" >> ~/.zshrc && echo ".aipp.alias.zshrc add at .zshrc [ok]"
+      ln -sfn "$SOURCE/.aipp.alias.zshrc" "$HOME/.aipp.alias.zshrc"
+      echo "source $SOURCE/.aipp.alias.zshrc # aipp" >> ~/.zshrc && echo ".aipp.alias.zshrc add at .zshrc [ok]"
     fi
 
 
     if [ -f ~/.claude.json ]; then
-      cp -f ~/.claude.json $HOME/.claude/.claude.json && echo "moved ~/.claude.json to $CLAUDE_CONFIG_DIR/.claude.json [ok]"
-      rm -f ~/.claude.json && echo "removed ~/.claude.json [ok]"
+      claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+      mkdir -p "$claude_dir"
+      if [ -e "$claude_dir/.claude.json" ]; then
+        claude_bak="$claude_dir/.claude.json.bak.$(date +%Y%m%d%H%M%S)"
+        mv "$claude_dir/.claude.json" "$claude_bak" && echo "backup: $claude_dir/.claude.json -> $claude_bak"
+      fi
+      mv ~/.claude.json "$claude_dir/.claude.json" && echo "moved ~/.claude.json to $claude_dir/.claude.json [ok]"
     fi
 
     claude plugin marketplace add cq27-dev/rag-rat
@@ -81,10 +99,13 @@ else
     install_tool "bat" "bat --version" "pkg_install bat"
     install_tool "jq" "jq --version" "pkg_install jq"
     install_tool "fzf" "fzf --version" "pkg_install fzf"
-    install_tool "lefthook" "lefthook --version" "curl -L https://github.com/evilmartians/lefthook/releases/download/v2.1.14/lefthook_2.1.14_Linux_x86_64 --output ~/.local/bin/lefthook && chmod +x ~/.local/bin/lefthook"
+    read -r HOST_OS HOST_ARCH < <(host_platform)
+    LEFTHOOK_OS="Linux"; [ "$HOST_OS" = darwin ] && LEFTHOOK_OS="MacOS"
+    LEFTHOOK_ARCH="x86_64"; [ "$HOST_ARCH" = arm64 ] && LEFTHOOK_ARCH="arm64"
+    install_tool "lefthook" "lefthook --version" "curl -L https://github.com/evilmartians/lefthook/releases/download/v2.1.14/lefthook_2.1.14_${LEFTHOOK_OS}_${LEFTHOOK_ARCH} --output ~/.local/bin/lefthook && chmod +x ~/.local/bin/lefthook"
     install_tool "ai-memory" "ai-memory --version" "mkdir -p ~/.local/bin && curl -fsSL https://raw.githubusercontent.com/akitaonrails/ai-memory/main/bin/ai-memory -o ~/.local/bin/ai-memory && chmod +x ~/.local/bin/ai-memory"
 
-    install_tool "asdf" "asdf --version" "curl -fsSL https://github.com/asdf-vm/asdf/releases/download/v0.18.0/asdf-v0.18.0-linux-amd64.tar.gz | tar -xz -C ~/.local/bin asdf"
+    install_tool "asdf" "asdf --version" "curl -fsSL https://github.com/asdf-vm/asdf/releases/download/v0.18.0/asdf-v0.18.0-${HOST_OS}-${HOST_ARCH}.tar.gz | tar -xz -C ~/.local/bin asdf"
     node_major() { node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1; }
     # why: skip asdf node setup when a usable node exists, so shims never shadow it.
     if ! [ "$(node_major)" -ge 24 ] 2>/dev/null; then
@@ -92,7 +113,7 @@ else
       export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"
       for rc in ~/.bashrc ~/.zshrc; do
         if [ -f "$rc" ] && ! grep -q 'ASDF_DATA_DIR:-$HOME/.asdf}/shims' "$rc"; then
-          echo 'export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH"' >> "$rc" && echo "asdf shims add at $rc [ok]"
+          echo 'export PATH="${ASDF_DATA_DIR:-$HOME/.asdf}/shims:$PATH" # aipp' >> "$rc" && echo "asdf shims add at $rc [ok]"
         fi
       done
       asdf plugin list 2>/dev/null | grep -qx nodejs || asdf plugin add nodejs && echo "asdf nodejs plugin [ok]"
@@ -135,10 +156,13 @@ Options:
   --claude       Execute claude install script
   --gemini       Execute gemini install script
   --codex        Execute codex install script
+  --antigravity  Execute antigravity install script
   --taskmaster   Execute taskmaster install script
   --gitignore    Execute gitignore install script
   --auto         With --claude: set AIPP_AUTONOMOUS=1 in .claude/settings.local.json (omit to remove it)
-  --clean        Remove all symlinks created by the install scripts
+  --clean        Undo the install scripts: remove their symlinks and exclude
+                 entries, skills-lock.json and .tlc/, run lefthook uninstall.
+                 Does not reinstall
   --doctor       Check system health (tools, symlinks, env, plugins, project links)
   --help, -h     Display this help message
 
@@ -147,7 +171,7 @@ Examples:
   $0 --copilot --claude       # Install only copilot and claude
   $0 --gemini                 # Install only gemini
   $0 --clean                  # Clean all symlinks
-  $0 --clean --copilot        # Clean and reinstall copilot only
+  $0 --clean --copilot        # Clean copilot only
 
 If no options are specified, --all is used by default.
 EOF
@@ -240,6 +264,13 @@ else
     esac
   done
 fi
+
+# why: --all plus a backend flag would otherwise list that backend twice
+UNIQUE_BACKENDS=()
+for backend in "${BACKENDS[@]}"; do
+  [[ " ${UNIQUE_BACKENDS[*]} " == *" $backend "* ]] || UNIQUE_BACKENDS+=("$backend")
+done
+BACKENDS=("${UNIQUE_BACKENDS[@]}")
 
 # If clean mode and no backends specified, clean all
 if [ "$CLEAN_MODE" = true ] && [ ${#BACKENDS[@]} -eq 0 ]; then

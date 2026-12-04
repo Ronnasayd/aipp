@@ -20,7 +20,10 @@ import sys
 
 import yaml
 
-SETTINGS_PATH = Path.home() / ".claude" / "aipp-settings.json"
+SETTINGS_PATH = (
+    Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    / "aipp-settings.json"
+)
 
 CATEGORIES = ("skills", "agents", "instructions")
 
