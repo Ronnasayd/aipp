@@ -32,7 +32,7 @@ Create `instructions/<name>.instructions.md` with frontmatter (`description`, `a
 
 ## Add an external skill source
 
-`scripts/update-external-tools.sh` downloads third-party skills and needs `GITHUB_PAT_TOKEN`. It scans each download with SkillSpector and moves anything with findings to `skills/.quarantine/`. Follow an existing `get_skills_*` function, which registers each item as disabled with `aipp_settings.py register-if-absent`. Do not hand-edit downloaded skills, because the next sync overwrites them.
+`scripts/update-external-tools.sh` downloads third-party skills and needs `GITHUB_PAT_TOKEN`. It scans each download with SkillSpector and moves anything with findings to `skills/.quarantine/`. Add a `get_skills_*` function that sets `BASE_URL` and `SKILLS` and calls `fetch_skill_group`. That helper downloads each skill to `skills/<prefix>/` and registers it as disabled with `aipp_settings.py register-if-absent`. Do not hand-edit downloaded skills, because the next sync overwrites them.
 
 ## Regenerate the indexes
 

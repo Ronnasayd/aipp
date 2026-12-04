@@ -59,11 +59,23 @@ skills:
     implementation with independent review, or says "turn this into an adversarial
     workflow".
 - name:
+  - how
+  description: Use for "how does X work", code walkthroughs before changing something,
+    and placement / ownership / layering questions ("where should this live", "which
+    package owns this", "is this the right layer"). Explains subsystem architecture,
+    runtime flow, onboarding mental models. Use why for motivation.
+- name:
   - correct
   description: Find the mistakes agents keep repeating in this repo and make each
     one impossible. Try architecture first, then types, then a lint whose error names
     the fix, then a test, and write docs last. Prove each check fails on a real past
     mistake. Repeat this each time the operator corrects you. Use for /correct.
+- name:
+  - arena
+  description: Spawn N parallel candidates at the same task, pick a base, graft the
+    strongest parts of the losers into it. Use for /arena, 'arena this', 'throw it
+    in the arena', or when one attempt at a non-trivial artifact would lock in the
+    wrong shape.
 - name:
   - why
   description: Use for 'why does X work this way', 'why we picked Y', design rationale,
@@ -78,6 +90,9 @@ skills:
 - name:
   - sharpen
   description: Make a task deeper, not bigger, then rewrite the prompt. Use for /sharpen.
+- name:
+  - unslop
+  description: Cut AI tells from any writing.
 - name:
   - benchmark-checklist
   description: Vet a perf measurement (limiter, tuning, limits, errors, repeatability,
