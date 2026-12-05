@@ -8,6 +8,7 @@ import type {
 } from "../types";
 
 const PANE = "tool-history";
+const DOCK_MAX_COLUMNS = 1000;
 const OUTPUT_DIR = "/tmp/tool-history";
 const calls = atom({ plugin: "tool-history", key: "calls" } as const, []);
 const messages = atom({ plugin: "tool-history", key: "messages" } as const, []);
@@ -27,6 +28,12 @@ const activeTab = atom(
 const fullResults = atom(
   { plugin: "tool-history", key: "fullResults" } as const,
   {} as Record<string, string>
+);
+// why: `calls` keeps only the last 200 records with truncated summaries, so
+// the diff tab keeps its own full list of every file the session edited.
+const editedFiles = atom(
+  { plugin: "tool-history", key: "editedFiles" } as const,
+  [] as string[]
 );
 // why: passive auto-scroll (new tool call/message) should not yank the
 // window back down once the person has scrolled up to read something.
@@ -160,6 +167,210 @@ async function openFullResult(
     .catch(() => {});
 }
 
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+// why: same ~100k-char ui.render limit as RESULT_CHARS_SHOWN, with room for
+// a diff worth reading.
+const DIFF_CHARS_SHOWN = 50000;
+
+type FileDiff = { file: string; cwd: string; text: string };
+type AnsiStyle = { color?: string; bold?: boolean; dimColor?: boolean };
+type AnsiSegment = AnsiStyle & { text: string };
+const ANSI_COLORS = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white"
+];
+// eslint-disable-next-line no-control-regex
+const SGR = /\x1b\[([0-9;]*)m/g;
+
+/**
+ * Applies one SGR escape's parameters (`1`, `92;1`, `38;2;r;g;b`) to a style.
+ * @param style - The style in force before the escape.
+ * @param params - The escape's `;`-separated parameters ("" means reset).
+ * @returns The style in force after it.
+ */
+function applySgr(style: AnsiStyle, params: string): AnsiStyle {
+  const codes = params.split(";").map(Number);
+  let next: AnsiStyle = { ...style };
+  for (let i = 0; i < codes.length; i++) {
+    const code = codes[i];
+    if (code === 0) next = {};
+    else if (code === 1) next.bold = true;
+    else if (code === 2) next.dimColor = true;
+    else if (code === 22) next = { color: next.color };
+    else if (code === 39) delete next.color;
+    else if (code >= 30 && code <= 37) next.color = ANSI_COLORS[code - 30];
+    else if (code >= 90 && code <= 97)
+      next.color = `${ANSI_COLORS[code - 90]}Bright`;
+    else if (code === 38 && codes[i + 1] === 2) {
+      const rgb = codes.slice(i + 2, i + 5);
+      next.color = `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+      i += 4;
+    } else if (code === 38 && codes[i + 1] === 5) i += 2;
+  }
+  return next;
+}
+
+/**
+ * Splits ANSI-colored text into styled runs the pane can draw as Text.
+ * @param text - Text carrying SGR color escapes (difft or `git diff` output).
+ * @returns Runs of plain text, each with the color/bold/dim in force; every
+ *          other escape or control byte is dropped.
+ */
+function parseAnsi(text: string): AnsiSegment[] {
+  const segments: AnsiSegment[] = [];
+  let style: AnsiStyle = {};
+  let last = 0;
+  const push = (chunk: string) => {
+    const clean = chunk.replace(ANSI_AND_CONTROL, "");
+    if (clean) segments.push({ ...style, text: clean });
+  };
+  for (const match of text.matchAll(SGR)) {
+    push(text.slice(last, match.index));
+    last = (match.index ?? 0) + match[0].length;
+    style = applySgr(style, match[1]);
+  }
+  push(text.slice(last));
+  return segments;
+}
+
+// hazard: each file costs two git runs per render; a repo with hundreds of
+// changed or unignored files would stall the pane, so the list is capped.
+const MAX_DIFF_FILES = 50;
+
+/**
+ * Lists every file the session directory's git repo has changed against HEAD
+ * (staged, unstaged, deleted) plus its untracked, unignored files.
+ * @param $ - The engine interface, used to run git in the session directory.
+ * @returns The repo root and absolute paths; no paths outside a repo or when
+ *          git fails.
+ */
+async function listRepoChanges(
+  $: EngineInterface
+): Promise<{ root: string; paths: string[] }> {
+  const git = (args: string[]) =>
+    $.process.run(["git", ...args]).catch(() => undefined);
+  const top = await git(["rev-parse", "--show-toplevel"]);
+  if (top?.exitCode !== 0) return { root: "", paths: [] };
+  const root = top.stdout.trim();
+  const lists = await Promise.all([
+    git(["diff", "HEAD", "--name-only", "-z"]),
+    git(["ls-files", "--others", "--exclude-standard", "--full-name", "-z"])
+  ]);
+  const paths = lists
+    .flatMap((res) => (res?.exitCode === 0 ? res.stdout.split("\0") : []))
+    .filter(Boolean)
+    .map((path) => `${root}/${path}`);
+  return { root, paths };
+}
+
+/**
+ * Diffs every file the session edited, plus the session repo's changed and
+ * untracked files, against git HEAD, through difftastic
+ * when `difft` runs, else plain `git diff`, both with color on. Untracked or
+ * out-of-repo files diff against /dev/null.
+ * @param $ - The engine interface, used to read state and run git.
+ * @param width - Pane columns, so difft wraps to fit.
+ * @returns One colored diff (ANSI) per changed file with the git cwd it ran
+ *          in, all together capped at DIFF_CHARS_SHOWN.
+ */
+async function buildSessionDiff(
+  $: EngineInterface,
+  width: number
+): Promise<FileDiff[]> {
+  // why: Bash edits never reach editedFiles; the repo's own change list
+  // catches them (and changes made before the session).
+  const repo = await listRepoChanges($);
+  const repoPaths = new Set(repo.paths);
+  const files = [
+    ...new Set([...(await read($, editedFiles)), ...repo.paths])
+  ].slice(0, MAX_DIFF_FILES);
+  const hasDifft = await $.process.run(["difft", "--version"]).then(
+    (r) => r.exitCode === 0,
+    () => false
+  );
+  // why: a GIT_EXTERNAL_DIFF in the person's env (e.g. `difft --color never`)
+  // beats DFT_COLOR and diff.external, so the mod sets its own.
+  const env = {
+    GIT_EXTERNAL_DIFF: `difft --display inline --color always --width ${width}`
+  };
+  const extFlag = hasDifft ? "--ext-diff" : "--no-ext-diff";
+  const parts = await Promise.all(
+    files.map(async (file) => {
+      // why: a nested repo (its own .git) under the session repo would
+      // otherwise own files the session repo listed.
+      const cwd = repoPaths.has(file)
+        ? repo.root
+        : file.slice(0, file.lastIndexOf("/")) || "/";
+      const git = (args: string[]) =>
+        $.process.run(["git", ...args], { cwd, env }).catch(() => undefined);
+      const tracked = await git(["ls-files", "--error-unmatch", "--", file]);
+      const isTracked = tracked?.exitCode === 0;
+      // why: git has no old content for an untracked file that is gone, so
+      // `--no-index` only errors; say it was removed instead.
+      if (!isTracked && !(await $.fs.exists(file))) {
+        return { file, cwd, text: `\x1b[91;1m${file} --- Removed\x1b[0m` };
+      }
+      const range = isTracked
+        ? ["HEAD", "--", file]
+        : ["--no-index", "--", "/dev/null", file];
+      const res = await git(["diff", extFlag, "--color=always", ...range]);
+      // why: a failed diff (repo with no HEAD yet) shows git's error, not nothing.
+      return { file, cwd, text: (res?.stdout || res?.stderr || "").trim() };
+    })
+  );
+  const shown: FileDiff[] = [];
+  let used = 0;
+  for (const part of parts) {
+    if (!part.text) continue;
+    if (used >= DIFF_CHARS_SHOWN) break;
+    const room = DIFF_CHARS_SHOWN - used;
+    const cut = part.text.length - room;
+    shown.push(
+      cut > 0
+        ? { ...part, text: `${part.text.slice(0, room)}… +${cut} chars` }
+        : part
+    );
+    used += part.text.length;
+  }
+  return shown;
+}
+
+/**
+ * Opens one file's diff in VS Code (`code --diff`): its HEAD version on the
+ * left, the file now on the right. Sides git or the disk lack (untracked,
+ * deleted) open as empty files.
+ * @param $ - The engine interface, used to run git and write temp files.
+ * @param diff - The file and the git cwd its diff ran in.
+ */
+async function openDiffInVscode(
+  $: EngineInterface,
+  { file, cwd }: FileDiff
+): Promise<void> {
+  const flat = file.replaceAll("/", "_");
+  // why: `HEAD:./x` resolves against cwd, which may be the repo root or the
+  // file's own directory.
+  const spec = file.startsWith(`${cwd}/`)
+    ? `./${file.slice(cwd.length + 1)}`
+    : file;
+  const head = await $.process
+    .run(["git", "show", `HEAD:${spec}`], { cwd })
+    .catch(() => undefined);
+  const left = `${OUTPUT_DIR}/HEAD${flat}`;
+  await $.fs.write(left, head?.exitCode === 0 ? head.stdout : "");
+  let right = file;
+  if (!(await $.fs.exists(file))) {
+    right = `${OUTPUT_DIR}/deleted${flat}`;
+    await $.fs.write(right, "");
+  }
+  await $.process.run(["code", "--diff", left, right]).catch(() => {});
+}
+
 // why: fire-and-forget; with no surface attached the scroll rejects, and an
 // unhandled rejection there must not fail the hook that asked for it.
 function scrollToEnd($: EngineInterface) {
@@ -192,7 +403,9 @@ async function setCollapsed($: EngineInterface, collapsed: boolean) {
     await $.ui.close({ id: PANE });
     return;
   }
-  await $.ui.open({ id: PANE, title: "Tool calls" });
+  // why: the engine clamps the dock to 45% of the terminal, so asking for
+  // more than any screen has opens it at that maximum.
+  await $.ui.open({ id: PANE, title: "Tool calls", columns: DOCK_MAX_COLUMNS });
   scrollToEnd($);
 }
 
@@ -261,6 +474,12 @@ export const register: Register = (on) => {
     const rawText = "text" in ran ? ran.text : undefined;
     const resultText = trimResult(rawText);
     const isError = "isError" in ran ? ran.isError : undefined;
+    const editedPath = args.file_path ?? args.notebook_path;
+    if (EDIT_TOOLS.has(e.tool) && !isError && typeof editedPath === "string") {
+      await update($, editedFiles, (list) =>
+        list.includes(editedPath) ? list : [...list, editedPath]
+      );
+    }
     const sizeBytes = rawText
       ? new TextEncoder().encode(rawText).length
       : undefined;
@@ -428,6 +647,14 @@ export const register: Register = (on) => {
           🚨
         </Button>
         <Button
+          key="diff"
+          plain
+          variant={tab === "diff" ? "primary" : "secondary"}
+          onPress={selectTab("diff")}
+        >
+          📝
+        </Button>
+        <Button
           key="collapse"
           plain
           onPress={onBand($, () => setCollapsed($, true))}
@@ -446,6 +673,46 @@ export const register: Register = (on) => {
   on("ui.render", { component: "Pane", requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Markdown } = $.ui.resolve(e);
     const tab = await read($, activeTab);
+    if (tab === "diff") {
+      // hazard: runs git on every pane render; cache per edit if renders get slow.
+      const diffs = await buildSessionDiff($, e.props.bodyColumns);
+      const hasFiles = (await read($, editedFiles)).length > 0;
+      return (
+        <Box key="root" flexDirection="column">
+          <Box key="list" flexDirection="column" gap={0}>
+            {diffs.length > 0 ? (
+              diffs.map((diff) => (
+                <Box key={`diff-${diff.file}`} flexDirection="column">
+                  <Button
+                    key={`vscode-${diff.file}`}
+                    plain
+                    onPress={() => openDiffInVscode($, diff)}
+                  >
+                    ↗ VS Code
+                  </Button>
+                  <Text>
+                    {parseAnsi(diff.text).map((seg, i) => (
+                      <Text
+                        key={`seg-${i}`}
+                        color={seg.color}
+                        bold={seg.bold}
+                        dimColor={seg.dimColor}
+                      >
+                        {seg.text}
+                      </Text>
+                    ))}
+                  </Text>
+                </Box>
+              ))
+            ) : (
+              <Text dimColor>
+                {hasFiles ? "No changes." : "No files edited in this session."}
+              </Text>
+            )}
+          </Box>
+        </Box>
+      );
+    }
     const msgs =
       tab === "calls" || tab === "errors" ? [] : await read($, messages);
     const allCalls = tab === "messages" ? [] : await read($, calls);

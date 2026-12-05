@@ -65,3 +65,35 @@
   Absent when the call returned no text. `tests/size.test.tsx` asserts it.
 - Why: to measure what context-mode saves — the size the tool actually
   returned to the model.
+
+## Diff tab (📝)
+
+- Fifth tab shows `git diff` of the files this session edited (`Edit`,
+  `Write`, `MultiEdit`, `NotebookEdit` calls that did not fail), kept in the
+  `editedFiles` atom, not the 200-capped `calls` list.
+- Plus the session directory's repo changes (`git diff HEAD --name-only`)
+  and untracked unignored files (`git ls-files --others --exclude-standard`),
+  so Bash edits show too. Deduped, capped at 50 files (`MAX_DIFF_FILES`).
+- Runs through difftastic when `difft --version` exits 0 (`--ext-diff`),
+  else plain `git diff --no-ext-diff`. Untracked or out-of-repo files diff
+  against `/dev/null` (`--no-index`). An untracked file that no longer
+  exists shows a red `<path> --- Removed` line (git has no old content).
+- The mod sets its own `GIT_EXTERNAL_DIFF` (`difft --display inline --color
+  always --width <pane columns>`): one in the person's env (e.g. `--color
+  never`) beats `DFT_COLOR` and `diff.external`.
+- Color on (`--color always`): `parseAnsi` turns SGR escapes into nested
+  `<Text color bold dimColor>` runs and drops every other escape/control byte.
+  Raw ANSI must never reach the pane (it renders empty). Capped at 50000 chars.
+- Each file's diff sits under a `↗ VS Code` Button (key `vscode-<path>`):
+  `openDiffInVscode` writes `git show HEAD:<path>` to
+  `/tmp/tool-history/HEAD<path with / as _>` and runs `code --diff <that>
+  <file>`. Untracked = empty left side; deleted = empty right side.
+- Git runs on every pane render while the tab is open (no cache).
+  `tests/diff-tab.test.tsx` asserts it.
+
+## Dock width
+
+- The pane opens with `columns: 1000` (`DOCK_MAX_COLUMNS`): the engine clamps
+  the dock to 45% of the terminal, so this asks for the widest dock allowed.
+  A width the person dragged the dock to still wins.
+  `tests/collapse.test.tsx` asserts it.
