@@ -418,3 +418,58 @@ def test_memory_report_skips_dir_not_private(tmp_path, monkeypatch):
     _, report, _ = run_with_fake_memory(tmp_path, monkeypatch, f"echo '{PENDING_JSON}'")
     assert report.exists()
     assert report.parent != open_dir
+
+
+def run_with_tags(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    local_tag: str | None,
+    remote_tag: str,
+) -> str:
+    """Run a copy of the script inside a fake repo tagged `local_tag`.
+
+    Args:
+        tmp_path: Directory that holds the fake repo, config and TMPDIR.
+        monkeypatch: Pytest fixture used to point TMPDIR and SCRIPT at the fakes.
+        local_tag: Tag created on the fake repo's only commit; None leaves it untagged.
+        remote_tag: Value pre-seeded into the remote-tag cache.
+
+    Returns:
+        The stdout of the script.
+    """
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    for name in ("statusline-command.sh", "statusline-theme.sh"):
+        (repo / "scripts" / name).write_text((SCRIPT.parent / name).read_text())
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    if local_tag:
+        subprocess.run([*git, "tag", local_tag], check=True)
+    # why: a fresh cache skips the background ls-remote, so no network is touched
+    (tmp_path / "tmp").mkdir()
+    (tmp_path / "tmp" / "aipp-remote-tag").write_text(remote_tag + "\n")
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    monkeypatch.setitem(globals(), "SCRIPT", repo / "scripts" / "statusline-command.sh")
+    return run_statusline(tmp_path, {})
+
+
+@pytest.mark.parametrize(
+    ("local", "remote", "shown"),
+    [
+        ("v3.6.0", "v3.10.0", True),
+        ("v3.6.0", "v3.6.0", False),
+        ("v3.6.0", "v3.5.9", False),
+    ],
+)
+def test_update_available_line(tmp_path, monkeypatch, local, remote, shown):
+    out = run_with_tags(tmp_path, monkeypatch, local, remote)
+    assert (f"update available: {local} → {remote}" in out) is shown
+
+
+@pytest.mark.parametrize(("local", "remote"), [(None, "v3.10.0"), ("v3.6.0", "")])
+def test_update_available_hidden_without_both_tags(
+    tmp_path, monkeypatch, local, remote
+):
+    out = run_with_tags(tmp_path, monkeypatch, local, remote)
+    assert "update available" not in out
