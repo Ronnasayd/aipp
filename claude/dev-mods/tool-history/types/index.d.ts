@@ -22,7 +22,7 @@ export type AgentMessageRecord = {
   at?: number;
 };
 
-export type ToolHistoryTab = "calls" | "messages" | "all" | "errors";
+export type ToolHistoryTab = "calls" | "messages" | "all" | "errors" | "diff";
 
 declare module "claude-code" {
   interface PluginState {
@@ -34,6 +34,7 @@ declare module "claude-code" {
       isAtBottom: boolean;
       activeTab: ToolHistoryTab;
       fullResults: Record<string, string>;
+      editedFiles: string[];
     };
   }
 }

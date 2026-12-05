@@ -56,6 +56,8 @@ test("collapse closes the pane and the band reopens it", async ($, on) => {
     await band.press({ key: "expand" });
     expect(opens.length).toBe(opensBefore + 1);
     expect(opens.at(-1)?.id).toBe("tool-history");
+    // why: the engine clamps it to 45% of the terminal: widest dock it allows.
+    expect(opens.at(-1)?.columns).toBe(1000);
     expect(await band.find({ type: "Button", key: "expand" })).toBeFalsy();
     await band.unmount();
   }
