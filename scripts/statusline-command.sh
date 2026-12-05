@@ -556,7 +556,8 @@ echo -e "${rate_info}"
 
 # why: ls-remote hits the network on every render otherwise; cache it 1h and refresh in background so the line never blocks
 aipp_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-tag_cache="${TMPDIR:-/tmp}/aipp-remote-tag"
+# why: a fixed name in shared /tmp lets another user plant the cache; the config dir is ours alone
+tag_cache="$CLAUDE_CONFIG_DIR/aipp-remote-tag"
 if [ -z "$(find "$tag_cache" -mmin -60 2>/dev/null)" ]; then
     # why: touching first stops concurrent renders from each spawning a refresh
     touch "$tag_cache"
@@ -564,10 +565,14 @@ if [ -z "$(find "$tag_cache" -mmin -60 2>/dev/null)" ]; then
         sed 's#.*refs/tags/##' | sort -V | tail -1 >"$tag_cache.tmp" && mv "$tag_cache.tmp" "$tag_cache") >/dev/null 2>&1 &
 fi
 remote_tag=$(cat "$tag_cache" 2>/dev/null)
+# hazard: the tag is remote data; anything but a version string could carry terminal escapes
+[[ "$remote_tag" =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]] || remote_tag=""
 local_tag=$(git -C "$aipp_root" describe --tags --abbrev=0 2>/dev/null)
-if [ -n "$local_tag" ] && [ "$remote_tag" != "$local_tag" ] &&
+if [ -n "$local_tag" ] && [ -n "$remote_tag" ] && [ "$remote_tag" != "$local_tag" ] &&
     [ "$(printf '%s\n%s\n' "$local_tag" "$remote_tag" | sort -V | tail -1)" = "$remote_tag" ]; then
-    echo -e "${C_YELLOW}⬆ aipp update available: ${local_tag} → ${remote_tag}${RESET}"
+    echo -en "${C_YELLOW}"
+    printf '⬆ aipp update available: %s → %s' "$local_tag" "$remote_tag"
+    echo -e "${RESET}"
 fi
 
 # why: same per-tag "first pending" rule as hooks/scripts/taskmaster_next_task.py

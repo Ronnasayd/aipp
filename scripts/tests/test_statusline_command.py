@@ -19,6 +19,7 @@ def run_statusline(
     projects: dict,
     tasks: dict | None = None,
     extra: dict | None = None,
+    script: Path = SCRIPT,
 ) -> str:
     """Run the script against a fake config dir.
 
@@ -27,12 +28,13 @@ def run_statusline(
         projects: Value of the `projects` key in the fake .claude.json.
         tasks: Content of the fake .taskmaster/tasks/tasks.json, if any.
         extra: Keys merged into the JSON payload sent to the script.
+        script: Statusline script to run.
 
     Returns:
         The stdout of the script.
     """
     config_dir = tmp_path / "config"
-    (config_dir / "logs").mkdir(parents=True)
+    (config_dir / "logs").mkdir(parents=True, exist_ok=True)
     (config_dir / ".claude.json").write_text(json.dumps({"projects": projects}))
     if tasks is not None:
         tasks_file = tmp_path / ".taskmaster" / "tasks" / "tasks.json"
@@ -43,7 +45,7 @@ def run_statusline(
         **(extra or {}),
     }
     result = subprocess.run(
-        ["bash", str(SCRIPT)],
+        ["bash", str(script)],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -420,17 +422,11 @@ def test_memory_report_skips_dir_not_private(tmp_path, monkeypatch):
     assert report.parent != open_dir
 
 
-def run_with_tags(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    local_tag: str | None,
-    remote_tag: str,
-) -> str:
+def run_with_tags(tmp_path: Path, local_tag: str | None, remote_tag: str) -> str:
     """Run a copy of the script inside a fake repo tagged `local_tag`.
 
     Args:
-        tmp_path: Directory that holds the fake repo, config and TMPDIR.
-        monkeypatch: Pytest fixture used to point TMPDIR and SCRIPT at the fakes.
+        tmp_path: Directory that holds the fake repo and config.
         local_tag: Tag created on the fake repo's only commit; None leaves it untagged.
         remote_tag: Value pre-seeded into the remote-tag cache.
 
@@ -447,11 +443,11 @@ def run_with_tags(
     if local_tag:
         subprocess.run([*git, "tag", local_tag], check=True)
     # why: a fresh cache skips the background ls-remote, so no network is touched
-    (tmp_path / "tmp").mkdir()
-    (tmp_path / "tmp" / "aipp-remote-tag").write_text(remote_tag + "\n")
-    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
-    monkeypatch.setitem(globals(), "SCRIPT", repo / "scripts" / "statusline-command.sh")
-    return run_statusline(tmp_path, {})
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "aipp-remote-tag").write_text(remote_tag + "\n")
+    return run_statusline(
+        tmp_path, {}, script=repo / "scripts" / "statusline-command.sh"
+    )
 
 
 @pytest.mark.parametrize(
@@ -462,14 +458,20 @@ def run_with_tags(
         ("v3.6.0", "v3.5.9", False),
     ],
 )
-def test_update_available_line(tmp_path, monkeypatch, local, remote, shown):
-    out = run_with_tags(tmp_path, monkeypatch, local, remote)
+def test_update_available_line(tmp_path, local, remote, shown):
+    out = run_with_tags(tmp_path, local, remote)
     assert (f"update available: {local} → {remote}" in out) is shown
 
 
-@pytest.mark.parametrize(("local", "remote"), [(None, "v3.10.0"), ("v3.6.0", "")])
-def test_update_available_hidden_without_both_tags(
-    tmp_path, monkeypatch, local, remote
-):
-    out = run_with_tags(tmp_path, monkeypatch, local, remote)
+@pytest.mark.parametrize(
+    ("local", "remote"),
+    [
+        (None, "v3.10.0"),
+        ("v3.6.0", ""),
+        ("v3.6.0", r"v9.9.9 \e]8;;https://attacker.invalid\e\\"),
+    ],
+)
+def test_update_available_hidden_without_valid_tags(tmp_path, local, remote):
+    out = run_with_tags(tmp_path, local, remote)
     assert "update available" not in out
+    assert "attacker.invalid" not in out
