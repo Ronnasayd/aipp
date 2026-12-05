@@ -201,6 +201,10 @@
         "ENABLE_MCP_APPS": "true"
       },
       "alwaysLoad": false
+    },
+    "aipp:audacity": {
+      "command": "uvx",
+      "args": ["--from", "audacity-mcp-server", "audacity-mcp"]
     }
   }
 }
