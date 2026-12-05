@@ -14,14 +14,10 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_PYTHON=$'\U0000E73C'
     ICON_GO=$'\U0000E627'
     ICON_EFFORT=$'\U0000EE9C'
-    ICON_JAIL=$'\U000F033E'
-    ICON_CAVEMAN=$'\U0000EE9A'
     ICON_EMAIL=$'\U0000F42F'
-    ICON_SERENA=$'\U000F1077'
     ICON_TOOLS=$'\U0000F013'
     ICON_WRENCH=$'\U0000F0AD'
     ICON_MEMORY=$'\U0000F0C7'
-    ICON_RAGRAT=$'\U000F1636'
     ICON_COST=$'\U000F0CF4'
     ICON_WEEK=$'\U000F00ED'
     ICON_FOLDER=$'\U0000F07B'
@@ -38,18 +34,16 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_READONLY=$'\U0000F023'
     ICON_AUTONOMOUS=$'\U0000F135'
     ICON_TASK=$'\U0000F0AE'
-    ICON_MCP=$'\U0000F1E6'
     ICON_DISABLED=$'\U0001F6C7'
     ICON_FORK=$'\U0000F402'
 else
     ICON_TASK="📋"
-    ICON_MCP="🔌"
     ICON_DISABLED="🛇"
     ICON_FORK="🍴"
     ICON_READONLY="🔏"
     ICON_AUTONOMOUS="🚀"
-    ICON_PYTHON="🐍" ICON_GO="🐹" ICON_EFFORT="🧠" ICON_JAIL="🔒" ICON_CAVEMAN="🦴" ICON_TOOLS="⚙" ICON_WRENCH="🔧"
-    ICON_EMAIL="📧" ICON_SERENA="🧭" ICON_MEMORY="💾" ICON_RAGRAT="🐀" ICON_COST="💰"
+    ICON_PYTHON="🐍" ICON_GO="🐹" ICON_EFFORT="🧠" ICON_TOOLS="⚙" ICON_WRENCH="🔧"
+    ICON_EMAIL="📧" ICON_MEMORY="💾" ICON_COST="💰"
     ICON_WEEK="📅" ICON_FOLDER="📁" ICON_BRANCH="🌿" ICON_MODEL="🤖" ICON_CTX="📚"
     ICON_CACHE="📦" ICON_TOKEN="🎟" ICON_5H="⏱" ICON_DURATION="⌛" ICON_SESSION="👤" ICON_MEAN="📚" ICON_MAX="⊤"
 fi
@@ -57,7 +51,7 @@ fi
 # Read JSON input from stdin
 input=$(cat)
 
-echo $input > $CLAUDE_CONFIG_DIR/logs/claude_statusline.json
+echo "$input" > "$CLAUDE_CONFIG_DIR/logs/claude_statusline.json"
 
 # Extract basic information
 current_dir=$(echo "$input" | jq -r '.workspace.current_dir')
@@ -81,14 +75,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/statusline-theme.sh"
 
 # Field separator
 SEP=" • "
-
-if [ "$ctx_pct_int" -ge 80 ] 2>/dev/null; then
-    ctx_color="$C_RED"
-elif [ "$ctx_pct_int" -ge 50 ] 2>/dev/null; then
-    ctx_color="$C_YELLOW"
-else
-    ctx_color="$C_GREEN"
-fi
 
 # Context bar (20 segments, 5% each) + k-formatted tokens
 render_bar() {
@@ -117,9 +103,6 @@ fmt_k() {
         echo "$1"
     fi
 }
-cache_read_f=$(fmt_k "$cache_read")
-cache_creation_f=$(fmt_k "$cache_creation")
-input_tokens_f=$(fmt_k "$input_tokens")
 
 # Cache TTL countdown (mm:ss until prompt_cache.expires_at, empty if cold/absent)
 cache_ttl_info=""
@@ -148,7 +131,7 @@ if [ -n "$VIRTUAL_ENV" ]; then
 elif [ -f "requirements.txt" ] || [ -f "setup.py" ] || [ -f "pyproject.toml" ] || [ -f "Pipfile" ]; then
     pyver=$(python3 --version 2>/dev/null | cut -d' ' -f2 || echo 'N/A')
     lang_info="${SEP}${ICON_PYTHON} $pyver"
-elif [ -f "go.mod" ] || [ -f "go.sum" ] || ls *.go >/dev/null 2>&1; then
+elif [ -f "go.mod" ] || [ -f "go.sum" ] || ls ./*.go >/dev/null 2>&1; then
     gover=$(go version 2>/dev/null | grep -oE 'go[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/go//' || echo 'N/A')
     if [ "$gover" != "N/A" ]; then
         lang_info="${SEP}${ICON_GO} $gover"
@@ -213,7 +196,7 @@ memory_dir=$(find "$memory_tmp" -maxdepth 1 -type d -name 'ai-memory-pending.*' 
 memory_report="${memory_dir}/${project_name}.md"
 memory_root=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
 # why: the CLI resolves the project from cwd; fall back to the statusline cwd when project_dir is gone
-pending_json=$(cd "$memory_root" 2>/dev/null; timeout 2 ai-memory pending-writes list --status pending --json 2>/dev/null)
+pending_json=$(cd "$memory_root" 2>/dev/null || true; timeout 2 ai-memory pending-writes list --status pending --json 2>/dev/null)
 pending_count=$(echo "$pending_json" | jq -r 'if type == "array" then length else empty end' 2>/dev/null)
 if [ -n "$memory_dir" ] && [ -n "$pending_count" ] && [ "$pending_count" -gt 0 ] 2>/dev/null; then
     {
@@ -267,11 +250,7 @@ effort_info=""
 # email proxy status
 email_info=""
 email_color="$C_MAUVE"
-if [ "$CLAUDE_CONFIG_DIR" == "$HOME/.claude-L" ] ; then
-    email_info="${ICON_EMAIL} $(cat $HOME/.claude-L/.claude.json | jq -r '.oauthAccount.emailAddress')"
-else
-    email_info="${ICON_EMAIL} $(cat $CLAUDE_CONFIG_DIR/.claude.json | jq -r '.oauthAccount.emailAddress')"
-fi
+email_info="${ICON_EMAIL} $(jq -r '.oauthAccount.emailAddress' "$CLAUDE_CONFIG_DIR/.claude.json")"
 
 # Session transcript link (first 8 chars of session_id)
 transcript_path=$(echo "$input" | jq -r '.transcript_path // empty')
@@ -574,6 +553,27 @@ echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache
 echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
 echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
+
+# why: ls-remote hits the network on every render otherwise; cache it 1h and refresh in background so the line never blocks
+aipp_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# why: a fixed name in shared /tmp lets another user plant the cache; the config dir is ours alone
+tag_cache="$CLAUDE_CONFIG_DIR/aipp-remote-tag"
+if [ -z "$(find "$tag_cache" -mmin -60 2>/dev/null)" ]; then
+    # why: touching first stops concurrent renders from each spawning a refresh
+    touch "$tag_cache"
+    (GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$aipp_root" ls-remote --tags --refs origin 2>/dev/null |
+        sed 's#.*refs/tags/##' | sort -V | tail -1 >"$tag_cache.tmp" && mv "$tag_cache.tmp" "$tag_cache") >/dev/null 2>&1 &
+fi
+remote_tag=$(cat "$tag_cache" 2>/dev/null)
+# hazard: the tag is remote data; anything but a version string could carry terminal escapes
+[[ "$remote_tag" =~ ^v?[0-9][0-9A-Za-z.+-]*$ ]] || remote_tag=""
+local_tag=$(git -C "$aipp_root" describe --tags --abbrev=0 2>/dev/null)
+if [ -n "$local_tag" ] && [ -n "$remote_tag" ] && [ "$remote_tag" != "$local_tag" ] &&
+    [ "$(printf '%s\n%s\n' "$local_tag" "$remote_tag" | sort -V | tail -1)" = "$remote_tag" ]; then
+    echo -en "${C_YELLOW}"
+    printf '⬆ aipp update available: %s → %s' "$local_tag" "$remote_tag"
+    echo -e "${RESET}"
+fi
 
 # why: same per-tag "first pending" rule as hooks/scripts/taskmaster_next_task.py
 TASKS_FILE="$CLAUDE_PROJECT_DIR/.taskmaster/tasks/tasks.json"
