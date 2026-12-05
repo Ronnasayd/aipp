@@ -207,11 +207,16 @@ function applySgr(style: AnsiStyle, params: string): AnsiStyle {
     else if (code >= 30 && code <= 37) next.color = ANSI_COLORS[code - 30];
     else if (code >= 90 && code <= 97)
       next.color = `${ANSI_COLORS[code - 90]}Bright`;
-    else if (code === 38 && codes[i + 1] === 2) {
-      const rgb = codes.slice(i + 2, i + 5);
-      next.color = `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-      i += 4;
-    } else if (code === 38 && codes[i + 1] === 5) i += 2;
+    else if (code === 38 || code === 48 || code === 58) {
+      // why: background (48) and underline (58) colors are not drawn, but
+      // their operands must be skipped or `48;2;0;1;32` reads as bold green.
+      const mode = codes[i + 1];
+      if (code === 38 && mode === 2) {
+        const rgb = codes.slice(i + 2, i + 5);
+        next.color = `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+      }
+      i += mode === 2 ? 4 : mode === 5 ? 2 : 0;
+    }
   }
   return next;
 }
@@ -259,7 +264,9 @@ async function listRepoChanges(
   if (top?.exitCode !== 0) return { root: "", paths: [] };
   const root = top.stdout.trim();
   const lists = await Promise.all([
-    git(["diff", "HEAD", "--name-only", "-z"]),
+    // why: diff.relative=true would print cwd-relative paths, and rename
+    // detection would hide a moved file's old path.
+    git(["diff", "HEAD", "--name-only", "--no-relative", "--no-renames", "-z"]),
     git(["ls-files", "--others", "--exclude-standard", "--full-name", "-z"])
   ]);
   const paths = lists
@@ -330,12 +337,20 @@ async function buildSessionDiff(
     if (!part.text) continue;
     if (used >= DIFF_CHARS_SHOWN) break;
     const room = DIFF_CHARS_SHOWN - used;
-    const cut = part.text.length - room;
-    shown.push(
-      cut > 0
-        ? { ...part, text: `${part.text.slice(0, room)}… +${cut} chars` }
-        : part
-    );
+    if (part.text.length <= room) {
+      shown.push(part);
+    } else {
+      // why: a cut mid-escape leaves `[38;2;25` as visible text; a newline
+      // never sits inside an escape. A single long line drops its partial tail.
+      const nl = part.text.lastIndexOf("\n", room);
+      const kept =
+        nl > 0
+          ? part.text.slice(0, nl)
+          : // eslint-disable-next-line no-control-regex
+            part.text.slice(0, room).replace(/\x1b[^m]*$/, "");
+      const cut = part.text.length - kept.length;
+      shown.push({ ...part, text: `${kept}\x1b[0m… +${cut} chars` });
+    }
     used += part.text.length;
   }
   return shown;

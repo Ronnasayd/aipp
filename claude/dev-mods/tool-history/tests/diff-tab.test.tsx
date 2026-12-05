@@ -153,4 +153,39 @@ test("diff tab also lists the session repo's changed and untracked files", async
     .filter((r: any) => r.argv.includes("--color=always"))
     .map((r: any) => r.init?.cwd);
   expect(diffCwds).toEqual(["/repo", "/repo"]);
+  const nameOnly = runs.find((r) => r.argv.includes("--name-only"))!;
+  expect(nameOnly.argv).toContain("--no-relative");
+  expect(nameOnly.argv).toContain("--no-renames");
+});
+
+test("diff tab skips background colors and cuts long diffs at a line end", async ($, on) => {
+  setupHooks(on);
+  on("ui.open", () => ({ value: { isPlaced: true } }));
+  on("tool.call", () => ({ result: { text: "ok" } }) as never);
+  on("agent.list", () => ({ value: [] }) as never);
+  on("fs.exists", () => ({ value: true }) as never);
+  const line = `\x1b[38;2;255;0;0m${"x".repeat(80)}\x1b[0m\n`;
+  on("process.run", (_: any, e: any) => {
+    const stdout = e.argv.includes("--color=always")
+      ? `\x1b[32;48;2;0;34;0mADD\x1b[0m\n${line.repeat(1000)}`
+      : "";
+    return { value: { exitCode: 0, stdout, stderr: "" } } as never;
+  });
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+  await $.command.run({ command: "tool-history", args: "" } as never);
+  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  await $.tool.call({
+    tool: "Edit",
+    file_path: "/repo/a.ts",
+    tool_use_id: "e"
+  } as never);
+  await band.press({ key: "diff" });
+
+  const list = (await pane.find({ type: "Box", key: "list" })) as any;
+  const [first] = list.children[0].children[1].children;
+  expect([first.props, first.children[0]]).toEqual([{ color: "green" }, "ADD"]);
+  const text = list.text as string;
+  expect(text).not.toContain("[38;2");
+  expect(text).toMatch(/x\n?… \+\d+ chars$/);
 });
