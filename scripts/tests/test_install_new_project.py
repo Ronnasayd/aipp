@@ -8,7 +8,12 @@ import subprocess
 import pytest
 
 SCRIPTS = Path(__file__).parents[1]
-INSTALLERS = ["claude.install.sh", "gemini.install.sh", "antigravity.install.sh"]
+INSTALLERS = [
+    "claude.install.sh",
+    "gemini.install.sh",
+    "antigravity.install.sh",
+    "codex.install.sh",
+]
 
 
 def _function(script: str, name: str) -> str:
@@ -189,7 +194,10 @@ def test_link_skills_relinks_toolkit_skills_only(tmp_path):
     )
     assert not (dest / "stale").is_symlink()
     assert (dest / "mine").resolve() == foreign
-    assert (dest / "alpha").resolve() == source / "skills" / "group" / "alpha"
+    # why: aipp-settings keys skills by this name; ignores.sh must find the link.
+    alpha = source / "skills" / "group" / "alpha"
+    assert (dest / "group:alpha").resolve() == alpha
+    assert not (dest / "alpha").exists()
     assert (dest / "index.yaml").resolve() == source / "skills" / "index.yaml"
 
 
@@ -210,3 +218,155 @@ def test_replace_between_replaces_existing_block(tmp_path):
         {"T": str(target)},
     )
     assert target.read_text(encoding="utf-8") == "top\n<A>\nnew\n<B>\nbottom\n"
+
+
+def test_link_local_items_relinks_and_stops_on_collision(tmp_path):
+    src = tmp_path / "local"
+    (src / "mine").mkdir(parents=True)
+    (src / "notes.md").write_text("x", encoding="utf-8")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "old").symlink_to(src / "gone")
+    call = 'link_local_items "$S" "$D" skill -type d'
+    _run_helper("link_local_items", call, {"S": str(src), "D": str(dest)})
+    _run_helper("link_local_items", call, {"S": str(src), "D": str(dest)})
+    assert sorted(p.name for p in dest.iterdir()) == ["mine"]
+    (dest / "mine").unlink()
+    (dest / "mine").mkdir()
+    code = _function(HELPERS, "link_local_items") + call
+    result = subprocess.run(
+        ["bash", "-c", code],
+        env={"PATH": "/usr/bin:/bin", "S": str(src), "D": str(dest)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "collides" in result.stderr
+
+
+def test_build_instructions_context_inlines_global_and_links_scoped(tmp_path):
+    source = tmp_path / "src"
+    (source / "instructions").mkdir(parents=True)
+    (source / "instructions" / "all.md").write_text(
+        '---\napplyTo: "**/*"\n---\nALL RULE\n', encoding="utf-8"
+    )
+    (source / "instructions" / "py.md").write_text(
+        '---\napplyTo: "**/*.py"\n---\nPY RULE\n', encoding="utf-8"
+    )
+    local = tmp_path / "proj"
+    local.mkdir()
+    config = tmp_path / "cfg"
+    config.mkdir()
+    settings = {
+        "projects": {str(local): {"instructions": {"all.md": True, "py.md": True}}}
+    }
+    (config / "aipp-settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    code = "".join(
+        _function(HELPERS, n)
+        for n in (
+            "extract_applyto",
+            "extract_rule_body",
+            "reset_dir",
+            "build_instructions_context",
+        )
+    )
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            code
+            + 'build_instructions_context .codex; printf "%s" "$INSTRUCTIONS_CONTEXT"',
+        ],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "SOURCE": str(source),
+            "LOCAL": str(local),
+            "CLAUDE_CONFIG_DIR": str(config),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "ALL RULE" in result.stdout
+    assert "PY RULE" not in result.stdout
+    assert "- [py](.codex/instructions/py.md) — applies to: `**/*.py`" in result.stdout
+    assert (
+        local / ".codex/instructions/py.md"
+    ).resolve() == source / "instructions/py.md"
+
+
+def _codex_install(home: Path, local: Path, config: Path):
+    return subprocess.run(
+        ["bash", str(SCRIPTS / "codex.install.sh")],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(home),
+            "SOURCE": str(SCRIPTS.parent),
+            "LOCAL": str(local),
+            "CLAUDE_CONFIG_DIR": str(config),
+        },
+        cwd=local,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_codex_install_drops_skills_disabled_in_settings(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    local = tmp_path / "proj"
+    subprocess.run(["git", "init", "-q", str(local)], check=True)
+    config = tmp_path / "cfg"
+    config.mkdir()
+    settings = {
+        "projects": {
+            str(local): {
+                "skills": {
+                    "mattpocock:productivity:grilling": False,
+                    "aipp-guide": True,
+                }
+            }
+        }
+    }
+    (config / "aipp-settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    result = _codex_install(home, local, config)
+    assert result.returncode == 0, result.stderr
+    skills = local / ".codex" / "skills"
+    assert (skills / "aipp-guide" / "SKILL.md").exists()
+    assert not (skills / "mattpocock:productivity:grilling").exists()
+    assert not (skills / "grilling").exists()
+    assert (skills / "mattpocock:engineering:domain-modeling" / "SKILL.md").exists()
+
+
+def test_codex_install_sets_up_fresh_project(tmp_path):
+    home = tmp_path / "home"
+    (home / ".codex").mkdir(parents=True)
+    (home / ".codex" / "agents").mkdir()
+    (home / ".codex" / "agents" / "gone-specialist.agent.toml").write_text("x", "utf-8")
+    (home / ".codex" / "hooks.json").write_text(
+        '{"c": "~/.codex/hooks/scripts/x.py"}', "utf-8"
+    )
+    local = tmp_path / "proj"
+    subprocess.run(["git", "init", "-q", str(local)], check=True)
+    (local / ".git" / "info" / "exclude").write_text("AGENTS.md\n", encoding="utf-8")
+    config = tmp_path / "cfg"
+    config.mkdir()
+    (config / "aipp-settings.json").write_text("{}", encoding="utf-8")
+    result = _codex_install(home, local, config)
+    assert result.returncode == 0, result.stderr
+    codex = home / ".codex"
+    assert not (codex / "agents" / "gone-specialist.agent.toml").exists()
+    assert (codex / "agents" / "developer-specialist.agent.toml").exists()
+    assert "gone-specialist" not in (codex / "agents.toml").read_text()
+    assert not (codex / "hooks.json").exists()
+    assert list(codex.glob("hooks.json.bak.*"))
+    assert "AUTO-GENERATED-CONTEXT" in (local / "AGENTS.md").read_text()
+    exclude = (local / ".git" / "info" / "exclude").read_text().splitlines()
+    assert "AGENTS.md" not in exclude
+    assert ".codex/hooks.env" in exclude
+    hooks = json.loads((local / ".codex" / "hooks.json").read_text())
+    assert "PreToolUse" in hooks["hooks"]
+    assert (local / ".codex" / "skills" / "aipp-guide" / "SKILL.md").exists()

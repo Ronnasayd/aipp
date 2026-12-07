@@ -46,16 +46,16 @@ A skill can be used without enabling it: the skill-loader MCP tools `list_remote
 
 All live in `.aipp.alias.zshrc`. Read that file for the full list, since each alias has a trailing comment. The ones people need most:
 
-| Group        | Aliases                                                                                 |
-| ------------ | --------------------------------------------------------------------------------------- |
-| Items        | `mif`, `mia`, `ats`, `ata`, `atr`                                                       |
-| Hook logs    | `lgh` (all), `lght` (tools), `lghac` (additionalContext only), `lghe` (external)        |
-| ai-memory    | `aims` (start container), `aimm` (install MCP), `aimh` (install hooks), `aimw` (web UI) |
-| Repo tools   | `rri` (init rag-rat), `sri` (init serena), `lhi` (install lefthook)                     |
-| Sandbox      | `aij` (ai-jail), `lca` (Claude in ai-jail), `lcay` (same, no permission prompts)        |
-| Claude runs  | `cldyl` (no permission prompts), `cpln` (no Write or Edit tools), `rc` (continue)       |
-| Accounts     | `ca`, `cacs` (choose account), `casv` (in a `ccd` shell: save token to original dir)    |
-| Caveman mode | `scvm` (off), `acvm` (on)                                                               |
+| Group        | Aliases                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Items        | `mif`, `mia`, `ats`, `ata`, `atr`                                                                                                           |
+| Hook logs    | `lgh` (all), `lght` (tools), `lghac` (additionalContext only), `lghe` (external)                                                            |
+| ai-memory    | `aims` (start container), `aimm` / `aimcm` (install MCP, Claude / Codex), `aimh` / `aimch` (install hooks, Claude / Codex), `aimw` (web UI) |
+| Repo tools   | `rri` (init rag-rat), `sri` (init serena), `lhi` (install lefthook)                                                                         |
+| Sandbox      | `aij` (ai-jail), `lca` (Claude in ai-jail), `lcay` (same, no permission prompts)                                                            |
+| Claude runs  | `cldyl` (no permission prompts), `cpln` (no Write or Edit tools), `rc` (continue)                                                           |
+| Accounts     | `ca`, `cacs` (choose account), `casv` (in a `ccd` shell: save token to original dir)                                                        |
+| Caveman mode | `scvm` (off), `acvm` (on)                                                                                                                   |
 
 ## Uninstall
 

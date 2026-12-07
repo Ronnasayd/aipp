@@ -6,51 +6,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_install-helpers.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_link-with-backup.sh"
 ############################################################################################
-extract_body() {
-    local file="$1"
-    awk '/^---$/ && s<2 {s++; next} s>=2' "$file"
-}
-
-instructions=""
-references=""
-
-reset_dir "$LOCAL/$DEFAULT_FOLDER/instructions"
-while read -r rule; do
-    rule_file="$SOURCE/instructions/$rule"
-    applyto=$(extract_applyto "$rule_file")
-
-    if [[ "$applyto" == "**/*" ]]; then
-        instructions+=$'\n'"$(extract_body "$rule_file")"
-        ln -s "$SOURCE/instructions/$rule" "$DEFAULT_FOLDER/instructions/$rule"
-    else
-        ln -s "$SOURCE/instructions/$rule" "$DEFAULT_FOLDER/instructions/$rule"
-        references+=$'\n'"- [$(basename "$rule_file" .md)]($DEFAULT_FOLDER/instructions/$(basename "$rule_file")) — applies to: \`$applyto\`"
-    fi
-done < <(jq -r --arg local "$LOCAL" '.projects[$local].instructions // {} | to_entries[] | select(.value == true) | .key' "$CLAUDE_CONFIG_DIR/aipp-settings.json")
-
-if [ -d "$LOCAL/$DEFAULT_LOCAL_AGENTS/instructions" ]; then
-    while IFS= read -r rule_file; do
-        rule=$(basename "$rule_file")
-        applyto=$(extract_applyto "$rule_file")
-
-        if [[ "$applyto" == "**/*" ]]; then
-            instructions+=$'\n'"$(extract_body "$rule_file")"
-        else
-            ln -sf "$rule_file" "$DEFAULT_FOLDER/instructions/$rule"
-            references+=$'\n'"- [$(basename "$rule_file" .md)]($DEFAULT_FOLDER/instructions/$rule) — applies to: \`$applyto\`"
-        fi
-    done < <(find "$LOCAL/$DEFAULT_LOCAL_AGENTS/instructions" -maxdepth 1 -name "*.md" -type f)
-fi
-
-if [[ -n "$references" ]]; then
-    instructions+=$'\n\n## Context-Specific Rules\n\nThe following rules apply to specific file types:'"$references"
-fi
+build_instructions_context "$DEFAULT_FOLDER"
 
 if [[ "${CLAUDE_INSTALL_SKIP_AUTO_CONTEXT:-}" != "1" ]]; then
     replace_between \
       "<!-- INIT:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
       "<!-- END:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
-      "$instructions" \
+      "$INSTRUCTIONS_CONTEXT" \
       "$LOCAL/AGENTS.md"
 fi
 
@@ -112,41 +74,10 @@ if ! [ -e "$LOCAL/$DEFAULT_FOLDER/context-refs.json" ] && ! [ -L "$LOCAL/$DEFAUL
 ln -s "$SOURCE/claude/context-refs.json" "$LOCAL/$DEFAULT_FOLDER/context-refs.json"
 fi
 ########################################################################################
-mkdir -p "$LOCAL/$DEFAULT_FOLDER/skills/"
-find "$LOCAL/$DEFAULT_FOLDER/skills" -maxdepth 1 -type l | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/skills/"* ]] || [[ "$target" == "$LOCAL/$DEFAULT_LOCAL_AGENTS/skills/"* ]]; then
-        rm "$link"
-    fi
-done
-ln -s "$SOURCE/skills/index.yaml" "$LOCAL/$DEFAULT_FOLDER/skills/index.yaml"
+link_skills "$LOCAL/$DEFAULT_FOLDER/skills"
 ln -s "$SOURCE/skills/skills.db" "$LOCAL/$DEFAULT_FOLDER/skills/skills.db"
 ln -s "$SOURCE/skills/manifest.json" "$LOCAL/$DEFAULT_FOLDER/skills/manifest.json"
-# Procurar por todos os SKILL.md e criar symlinks para seus diretórios pai
-find "$SOURCE/skills" -name "SKILL.md" -type f | while read -r skill_file; do
-    # Obter o diretório pai de SKILL.md (diretório da skill)
-    skill_dir=$(dirname "$skill_file")
-    # Nome da skill = path relativo a $SOURCE/skills, com "/" trocado por ":"
-    skill_rel="${skill_dir#"$SOURCE"/skills/}"
-    skill_name="${skill_rel//\//:}"
-
-    # Criar symlink (remove o que existir no lugar, ex.: skill baixada via MCP)
-    target_link="$LOCAL/$DEFAULT_FOLDER/skills/$skill_name"
-    if [ -L "$target_link" ] || [ -e "$target_link" ]; then
-        rm -rf "$target_link"
-    fi
-    ln -s "$skill_dir" "$target_link"
-done
-if [ -d "$LOCAL/$DEFAULT_LOCAL_AGENTS/skills" ]; then
-    find "$LOCAL/$DEFAULT_LOCAL_AGENTS/skills" -maxdepth 1 -mindepth 1 -type d | while read -r skill_dir; do
-        skill_name=$(basename "$skill_dir")
-        if [ -e "$LOCAL/$DEFAULT_FOLDER/skills/$skill_name" ]; then
-            echo "ERROR: local skill '$skill_name' collides with an existing skill in $DEFAULT_FOLDER/skills" >&2
-            exit 1
-        fi
-        ln -s "$skill_dir" "$LOCAL/$DEFAULT_FOLDER/skills/$skill_name"
-    done
-fi
+link_local_items "$LOCAL/$DEFAULT_LOCAL_AGENTS/skills" "$LOCAL/$DEFAULT_FOLDER/skills" skill -type d
 ########################################################################################
 mkdir -p "$LOCAL/$DEFAULT_FOLDER/commands/"
 find "$LOCAL/$DEFAULT_FOLDER/commands" -maxdepth 1 -type l | while read -r link; do
@@ -156,16 +87,7 @@ find "$LOCAL/$DEFAULT_FOLDER/commands" -maxdepth 1 -type l | while read -r link;
     fi
 done
 ln -s "$SOURCE/commands/"* "$LOCAL/$DEFAULT_FOLDER/commands/"
-if [ -d "$LOCAL/$DEFAULT_LOCAL_AGENTS/commands" ]; then
-    find "$LOCAL/$DEFAULT_LOCAL_AGENTS/commands" -maxdepth 1 -mindepth 1 | while read -r cmd_file; do
-        cmd_name=$(basename "$cmd_file")
-        if [ -e "$LOCAL/$DEFAULT_FOLDER/commands/$cmd_name" ]; then
-            echo "ERROR: local command '$cmd_name' collides with an existing command in $DEFAULT_FOLDER/commands" >&2
-            exit 1
-        fi
-        ln -s "$cmd_file" "$LOCAL/$DEFAULT_FOLDER/commands/$cmd_name"
-    done
-fi
+link_local_items "$LOCAL/$DEFAULT_LOCAL_AGENTS/commands" "$LOCAL/$DEFAULT_FOLDER/commands" command
 ########################################################################################
 mkdir -p "$LOCAL/$DEFAULT_FOLDER/hooks/"
 find "$LOCAL/$DEFAULT_FOLDER/hooks" -maxdepth 1 -type l | while read -r link; do
@@ -184,16 +106,7 @@ find "$LOCAL/$DEFAULT_FOLDER/agents" -maxdepth 1 -type l | while read -r link; d
     fi
 done
 ln -s "$SOURCE/$DEFAULT_LOCAL_AGENTS/"* "$LOCAL/$DEFAULT_FOLDER/$DEFAULT_LOCAL_AGENTS/"
-if [ -d "$LOCAL/$DEFAULT_LOCAL_AGENTS/agents" ]; then
-    find "$LOCAL/$DEFAULT_LOCAL_AGENTS/agents" -maxdepth 1 -mindepth 1 -name "*.agent.md" | while read -r agent_file; do
-        agent_name=$(basename "$agent_file")
-        if [ -e "$LOCAL/$DEFAULT_FOLDER/$DEFAULT_LOCAL_AGENTS/$agent_name" ]; then
-            echo "ERROR: local agent '$agent_name' collides with an existing agent in $DEFAULT_FOLDER/agents" >&2
-            exit 1
-        fi
-        ln -s "$agent_file" "$LOCAL/$DEFAULT_FOLDER/$DEFAULT_LOCAL_AGENTS/$agent_name"
-    done
-fi
+link_local_items "$LOCAL/$DEFAULT_LOCAL_AGENTS/agents" "$LOCAL/$DEFAULT_FOLDER/$DEFAULT_LOCAL_AGENTS" agent -name "*.agent.md"
 
 ###########################################################################################
 ## GIT HOOKS (lefthook manages .git/hooks/ directly, no manual symlinking).
