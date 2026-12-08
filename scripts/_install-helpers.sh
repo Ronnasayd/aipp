@@ -51,9 +51,10 @@ extract_rule_body() {
 }
 
 # why: claude and codex write the same AGENTS.md block; one copy keeps them from drifting.
-# invariant: result goes in INSTRUCTIONS_CONTEXT; every rule is linked under $LOCAL/<folder>/instructions.
+# invariant: result goes in INSTRUCTIONS_CONTEXT; rules link under the fixed .claude/instructions so the
+# committed AGENTS.md block does not change with whichever installer ran last.
 build_instructions_context() {
-    local folder="$1" instructions="" references="" rule rule_file applyto
+    local folder=".claude" instructions="" references="" rule rule_file applyto
     reset_dir "$LOCAL/$folder/instructions"
     while read -r rule; do
         rule_file="$SOURCE/instructions/$rule"

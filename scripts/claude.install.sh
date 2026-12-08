@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_install-helpers.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/_link-with-backup.sh"
 ############################################################################################
-build_instructions_context "$DEFAULT_FOLDER"
+build_instructions_context
 
 if [[ "${CLAUDE_INSTALL_SKIP_AUTO_CONTEXT:-}" != "1" ]]; then
     replace_between \

@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_link-with-backup.sh"
 
 ###########################################################################################
 ## AGENTS.md (Codex reads it natively; same block the claude installer writes)
-build_instructions_context "$DEFAULT_FOLDER"
+build_instructions_context
 if [[ "${CLAUDE_INSTALL_SKIP_AUTO_CONTEXT:-}" != "1" ]]; then
     replace_between \
       "<!-- INIT:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
@@ -123,6 +123,6 @@ git_exclude \
     "$DEFAULT_FOLDER/hooks.json" \
     "$DEFAULT_FOLDER/hooks.env" \
     "$DEFAULT_FOLDER/skills/*" \
-    "$DEFAULT_FOLDER/instructions/*"
+    ".claude/instructions/*"
 
 source "$SOURCE/scripts/ignores.sh"

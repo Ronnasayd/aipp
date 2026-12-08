@@ -124,7 +124,7 @@ def main() -> None:
         json.dumps(build_hooks(settings, env_file, root), indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"✓ Codex hooks synced to {out_dir / 'hooks.json'}")  # noqa: T201
+    sys.stdout.write(f"✓ Codex hooks synced to {out_dir / 'hooks.json'}\n")
 
 
 if __name__ == "__main__":

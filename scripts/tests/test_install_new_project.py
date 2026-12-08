@@ -275,8 +275,7 @@ def test_build_instructions_context_inlines_global_and_links_scoped(tmp_path):
         [
             "bash",
             "-c",
-            code
-            + 'build_instructions_context .codex; printf "%s" "$INSTRUCTIONS_CONTEXT"',
+            code + 'build_instructions_context; printf "%s" "$INSTRUCTIONS_CONTEXT"',
         ],
         env={
             "PATH": "/usr/bin:/bin",
@@ -291,9 +290,9 @@ def test_build_instructions_context_inlines_global_and_links_scoped(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "ALL RULE" in result.stdout
     assert "PY RULE" not in result.stdout
-    assert "- [py](.codex/instructions/py.md) — applies to: `**/*.py`" in result.stdout
+    assert "- [py](.claude/instructions/py.md) — applies to: `**/*.py`" in result.stdout
     assert (
-        local / ".codex/instructions/py.md"
+        local / ".claude/instructions/py.md"
     ).resolve() == source / "instructions/py.md"
 
 
