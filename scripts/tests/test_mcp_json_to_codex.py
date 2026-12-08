@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tomllib
 
+import mcp_json_to_codex
+
 SCRIPT = Path(__file__).parents[1] / "mcp_json_to_codex.py"
 
 MCP_JSON = {
@@ -121,3 +123,33 @@ def test_replaces_managed_block_and_keeps_user_content(tmp_path: Path) -> None:
     assert servers["mine"]["command"] == "mine"
     assert "aipp_stdio" in servers
     assert oct(out.stat().st_mode & 0o777) == "0o600"
+
+
+def test_claude_json_disabled_servers_are_written_disabled(tmp_path: Path) -> None:
+    """Servers in the project's disabledMcpServers stay disabled on regeneration.
+
+    Args:
+        tmp_path: pytest temporary directory.
+    """
+    claude = tmp_path / ".claude.json"
+    project = str(tmp_path / "proj")
+    disabled = {"projects": {project: {"disabledMcpServers": ["aipp:http"]}}}
+    claude.write_text(json.dumps(disabled))
+    servers = tomllib.loads(_run(tmp_path).read_text())["mcp_servers"]
+    assert servers["aipp_http"]["enabled"] is False
+    assert "enabled" not in servers["aipp_stdio"]
+
+
+def test_disable_tables_sets_enabled_false_once() -> None:
+    """Only the named tables get enabled = false; an old enabled line is replaced."""
+    text = (
+        '[mcp_servers."aipp_burp"]\ncommand = "b"\nenabled = true\n\n'
+        '[mcp_servers.keep]\ncommand = "k"\n\n'
+        '[other]\nenabled = true\n[mcp_servers."aipp_omniroute"]'
+    )
+    out = mcp_json_to_codex.disable_tables(text, {"aipp_burp", "aipp_omniroute"})
+    data = tomllib.loads(out)
+    assert data["mcp_servers"]["aipp_burp"] == {"command": "b", "enabled": False}
+    assert data["mcp_servers"]["aipp_omniroute"] == {"enabled": False}
+    assert "enabled" not in data["mcp_servers"]["keep"]
+    assert data["other"]["enabled"] is True

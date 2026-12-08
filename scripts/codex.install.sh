@@ -1,45 +1,59 @@
 #!/usr/bin/env bash
-
+# shellcheck shell=bash
 ## CODEX
-source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
-python3 "$SOURCE/scripts/md2toml.py" "$SOURCE/agents/" "$HOME/.codex/agents/" --codex
-
-########################################################################################
-mkdir -p "$HOME/.codex/skills/"
-find "$HOME/.codex/skills" -maxdepth 1 -type l | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/skills/"* ]]; then
-        rm "$link"
-    fi
-done
-ln -s "$SOURCE/skills/"* "$HOME/.codex/skills/"
-###########################################################################################
-mkdir -p "$HOME/.codex/prompts/"
-find "$HOME/.codex/prompts" -maxdepth 1 -type l | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/commands/"* ]]; then
-        rm "$link"
-    fi
-done
-ln -s "$SOURCE/commands/"* "$HOME/.codex/prompts/"
-###########################################################################################
-## GITIGNORE
-git_exclude "AGENTS.md"
-# git_exclude ".codex/"
-# why: holds expanded MCP env/headers (tokens) — never commit it.
-git_exclude ".codex/config.toml"
-
-###########################################################################################
-## CODEX MCP — mirror the MCP servers Claude loads for this project.
-## Codex reads <project>/.codex/config.toml only when the project is trusted in Codex.
-MCP_JSON="$LOCAL/.mcp.json"
-[ -f "$MCP_JSON" ] || MCP_JSON="$SOURCE/claude/.mcp.json"
-python3 "$SOURCE/scripts/mcp_json_to_codex.py" "$MCP_JSON" "$LOCAL"
-
-###########################################################################################
-## CODEX CONFIG
+DEFAULT_FOLDER=".codex"
+DEFAULT_LOCAL_AGENTS="agents"
 CODEX_DIR="$HOME/.codex"
-mkdir -p "$CODEX_DIR"
+source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_install-helpers.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_link-with-backup.sh"
+
+###########################################################################################
+## AGENTS.md (Codex reads it natively; same block the claude installer writes)
+build_instructions_context
+if [[ "${CLAUDE_INSTALL_SKIP_AUTO_CONTEXT:-}" != "1" ]]; then
+    replace_between \
+      "<!-- INIT:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
+      "<!-- END:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
+      "$INSTRUCTIONS_CONTEXT" \
+      "$LOCAL/AGENTS.md"
+fi
+# why: older installs excluded AGENTS.md, hiding the canonical instruction file from git.
+git_unexclude "AGENTS.md"
+
+# why: older installs appended these rules to the global ~/.codex/AGENTS.md; they now come from the project block.
+for rule in code agent; do
+    rule_link="$CODEX_DIR/instructions/$rule.instructions.md"
+    [[ "$(readlink "$rule_link")" == "$SOURCE/"* ]] && rm "$rule_link"
+    if [ -f "$CODEX_DIR/AGENTS.md" ]; then
+        grep -vxF -- "- $rule_link" "$CODEX_DIR/AGENTS.md" > "$CODEX_DIR/AGENTS.md.tmp" || true
+        mv "$CODEX_DIR/AGENTS.md.tmp" "$CODEX_DIR/AGENTS.md"
+    fi
+done
+
+###########################################################################################
+## SKILLS (project scope: Codex scans <project>/.codex/skills recursively)
+# why: older installs linked toolkit skills globally; left there they would duplicate the project ones.
+find "$CODEX_DIR/skills" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
+    [[ "$(readlink "$link")" == "$SOURCE/skills/"* ]] && rm "$link"
+done
+link_skills "$LOCAL/$DEFAULT_FOLDER/skills"
+link_local_items "$LOCAL/$DEFAULT_LOCAL_AGENTS/skills" "$LOCAL/$DEFAULT_FOLDER/skills" skill -type d
+
+###########################################################################################
+## PROMPTS (global only: Codex has no project prompts dir)
+mkdir -p "$CODEX_DIR/prompts/"
+find "$CODEX_DIR/prompts" -maxdepth 1 -type l | while read -r link; do
+    [[ "$(readlink "$link")" == "$SOURCE/commands/"* ]] && rm "$link"
+done
+ln -s "$SOURCE/commands/"* "$CODEX_DIR/prompts/"
+
+###########################################################################################
+## AGENTS (global: Codex registers roles in ~/.codex/agents.toml)
+mkdir -p "$CODEX_DIR/agents"
+# why: md2toml never deletes; roles removed from the toolkit would stay registered.
+rm -f "$CODEX_DIR/agents/"*.agent.toml
+python3 "$SOURCE/scripts/md2toml.py" "$SOURCE/agents/" "$CODEX_DIR/agents/" --codex
 
 {
     echo "[features]"
@@ -53,57 +67,62 @@ mkdir -p "$CODEX_DIR"
     echo ""
 } > "$CODEX_DIR/agents.toml"
 
-for agent_toml in "$HOME/.codex/agents/"*.toml; do
+for agent_toml in "$CODEX_DIR/agents/"*.toml; do
     if [ -f "$agent_toml" ]; then
         agent_filename=$(basename "$agent_toml")
         agent_id="${agent_filename%.toml}"
         agent_id="${agent_id%.agent}"
-
-        # Extract description safely using sed to remove prefix and suffix quotes
         description=$(grep '^description =' "$agent_toml" | head -n 1 | sed 's/^description = "//;s/"$//')
-
         {
             echo "[agents.$agent_id]"
             echo "description = \"$description\""
-            # Use relative path as per Codex documentation paths are resolved relative to agents.toml location
+            # why: Codex resolves config_file relative to agents.toml.
             echo "config_file = \"agents/$agent_filename\""
             echo ""
         } >> "$CODEX_DIR/agents.toml"
     fi
 done
+echo "✓ Codex agents generated at $CODEX_DIR/agents.toml"
 
-# Validate agents.toml syntax
-if ! grep -q '\[agents\]' "$CODEX_DIR/agents.toml"; then
-    echo "Error: Missing [agents] section in agents.toml" >&2
-    exit 1
-fi
-
-if ! grep -q 'max_threads\|max_depth' "$CODEX_DIR/agents.toml"; then
-    echo "Error: Missing required agent configuration fields" >&2
-    exit 1
-fi
-
-echo "✓ Codex configuration generated at $CODEX_DIR/agents.toml"
-echo "✓ All agent config_file paths use relative paths (as per Codex standard)"
-echo "✓ Configuration ready for multi-agent workflows"
-
-############################################################################################
-if ! grep -q "## REFERENCES" $HOME/.codex/AGENTS.md; then
-    echo -e "\n## REFERENCES" >> $HOME/.codex/AGENTS.md
-fi
 ###########################################################################################
-mkdir -p "$HOME/.codex/instructions/"
-############################################################################################
-if ! grep -q "$HOME/.codex/instructions/code.instructions.md" $HOME/.codex/AGENTS.md; then
-    ln -s "$SOURCE/instructions/code.instructions.md" "$HOME/.codex/instructions/code.instructions.md"
-    echo -e "\n- $HOME/.codex/instructions/code.instructions.md" >> $HOME/.codex/AGENTS.md
+## MCP: mirror the servers Claude loads for this project (trusted projects only).
+MCP_JSON="$LOCAL/.mcp.json"
+[ -f "$MCP_JSON" ] || MCP_JSON="$SOURCE/claude/.mcp.json"
+python3 "$SOURCE/scripts/mcp_json_to_codex.py" "$MCP_JSON" "$LOCAL"
+
+###########################################################################################
+## HOOKS: mirror the Claude hooks into the project (trusted projects only).
+python3 "$SOURCE/scripts/claude_hooks_to_codex.py" "$SOURCE/claude/settings.json" "$LOCAL" "$SOURCE" "${AIPP_AUTO:-0}"
+# why: an older setup copied the Claude hooks into ~/.codex/hooks.json; next to the project file they would run twice.
+if [ -f "$CODEX_DIR/hooks.json" ] && grep -q "hooks/scripts/" "$CODEX_DIR/hooks.json"; then
+    mv "$CODEX_DIR/hooks.json" "$CODEX_DIR/hooks.json.bak.$(date +%Y%m%d%H%M%S)"
+    echo "Moved legacy $CODEX_DIR/hooks.json to a .bak file"
 fi
-############################################################################################
-if ! grep -q "$HOME/.codex/instructions/agent.instructions.md" $HOME/.codex/AGENTS.md; then
-    ln -s "$SOURCE/instructions/agent.instructions.md" "$HOME/.codex/instructions/agent.instructions.md"
-    echo -e "\n- $HOME/.codex/instructions/agent.instructions.md" >> $HOME/.codex/AGENTS.md
+# hazard: the hook scripts read .claude/hooks, .claude/skills/skills.db and .claude/instructions from the project.
+if [ ! -d "$LOCAL/.claude/hooks" ]; then
+    echo "Warning: $LOCAL/.claude/hooks not found; run the claude installer too or Codex hooks will fail." >&2
 fi
-############################################################################################
+
+###########################################################################################
+export RTK_TELEMETRY_DISABLED=1
+if command -v rtk &>/dev/null; then
+  yes | rtk init -g --codex > /dev/null && echo "rtk [ok]"
+else
+  echo "Warning: rtk não encontrado no PATH, pulando 'rtk init -g --codex'." >&2
+fi
+
+###########################################################################################
 # codex-tool-history: tabbed tool-call viewer for Codex sessions (run in a side split)
-source "$(dirname "${BASH_SOURCE[0]}")/_link-with-backup.sh"
 link_with_backup "$SOURCE/scripts/codex_tool_history.py" "$HOME/.local/bin/codex-tool-history"
+
+###########################################################################################
+## GITIGNORE
+# why: config.toml and hooks.env hold expanded env (tokens, absolute paths) — never commit them.
+git_exclude \
+    "$DEFAULT_FOLDER/config.toml" \
+    "$DEFAULT_FOLDER/hooks.json" \
+    "$DEFAULT_FOLDER/hooks.env" \
+    "$DEFAULT_FOLDER/skills/*" \
+    ".claude/instructions/*"
+
+source "$SOURCE/scripts/ignores.sh"
