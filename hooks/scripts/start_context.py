@@ -350,6 +350,11 @@ INTERESTING_BINARIES = [
     "zoxide",
     "jq",
     "yq",
+    "gron",
+    "sd",
+    "xsv",
+    "lnav",
+    "pueue",
     "htop",
     "btop",
     "btm",
@@ -359,6 +364,7 @@ INTERESTING_BINARIES = [
     "podman",
     "lazydocker",
     "rtk",
+    "yt-dlp",
 ]
 
 
