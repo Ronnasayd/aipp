@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-WORKDIR="$(pwd)/$(ls -d -- */)"
+WORKDIR="$(pwd)/$(ls -d */)"
 
 git clone https://github.com/Ronnasayd/mcp-manager.git "$HOME/mcp-manager"
 
