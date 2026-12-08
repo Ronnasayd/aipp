@@ -103,3 +103,15 @@ def test_existing_clone_is_updated_with_token(tmp_path: Path) -> None:
     )
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "wiki" / "b.md").exists()
+
+
+def test_init_wiki_without_origin_is_replaced_by_clone(tmp_path: Path) -> None:
+    remote, fake_bin, _ = _setup(tmp_path)
+    init_wiki = tmp_path / "wiki"
+    subprocess.run(["git", "init", "-q", str(init_wiki)], check=True)
+    r = _run(
+        tmp_path, remote, fake_bin, CLAUDE_CODE_REMOTE="true", AI_MEMORY_GH_TOKEN="t"
+    )
+    assert r.returncode == 0, r.stderr
+    assert (init_wiki / "a.md").exists()
+    assert len(list(tmp_path.glob("wiki.init-*"))) == 1

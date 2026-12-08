@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-WORKDIR="$(pwd)/$(ls -d */)"
+WORKDIR="$(pwd)/$(ls -d -- */)"
 
 git clone https://github.com/Ronnasayd/mcp-manager.git "$HOME/mcp-manager"
 
@@ -17,9 +17,10 @@ if [ "${CLAUDE_CODE_REMOTE:-true}" = "true" ]; then
   tar -xzf "$AI_MEMORY_TMP/ai-memory.tar.gz" -C "$AI_MEMORY_TMP"
   mkdir -p "$HOME/.local/bin" && install -m 755 "$AI_MEMORY_TMP/ai-memory" "$HOME/.local/bin/ai-memory"
   rm -rf "$AI_MEMORY_TMP"
-  # why: pinned data dir so the wiki clone path is known and matches scripts/ai-memory-wiki-sync.sh default.
-  export AI_MEMORY_DATA_DIR="$HOME/.ai-memory/data"
+  # invariant: keep the default data dir (~/.local/share/ai-memory). init mints the bearer token there, and the hooks, CLI and mcp-bridge only look there; a pinned AI_MEMORY_DATA_DIR makes every client get 401.
   "$HOME/.local/bin/ai-memory" init
+  # why: scripts/ai-memory-wiki-sync.sh defaults to ~/.ai-memory/data/wiki.
+  [ -e "$HOME/.ai-memory/data" ] || { mkdir -p "$HOME/.ai-memory" && ln -s "$HOME/.local/share/ai-memory" "$HOME/.ai-memory/data"; }
   # why: wiki clone, reindex and server start live in scripts/ai-memory-cloud-session.sh (SessionStart hook): this setup script runs before the environment's variables (the wiki token) exist, and the environment cache keeps no running processes.
   # why: claude/.mcp.json has no ai-memory entry; register it in ~/.claude.json. Hooks need no install: claude/settings.json already calls `ai-memory hook` on 127.0.0.1:49374.
   # hazard: never run `ai-memory install-hooks --apply` here; ~/.claude/settings.json is a symlink into this repo and would be rewritten.

@@ -6,8 +6,7 @@ set -uo pipefail
 # why: cloud setup scripts run before environment variables exist, so the wiki token is only visible here.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 
-export AI_MEMORY_DATA_DIR="${AI_MEMORY_DATA_DIR:-$HOME/.ai-memory/data}"
-WIKI_DIR="${AI_MEMORY_WIKI_DIR:-$AI_MEMORY_DATA_DIR/wiki}"
+WIKI_DIR="${AI_MEMORY_WIKI_DIR:-${AI_MEMORY_DATA_DIR:-$HOME/.local/share/ai-memory}/wiki}"
 WIKI_URL="${AI_MEMORY_WIKI_URL:-https://github.com/Ronnasayd/ai-memory-wiki.git}"
 BIN="${AI_MEMORY_BIN:-$HOME/.local/bin/ai-memory}"
 
@@ -18,10 +17,12 @@ BIN="${AI_MEMORY_BIN:-$HOME/.local/bin/ai-memory}"
 # shellcheck disable=SC2016
 CRED='!f() { echo username=x-access-token; echo "password=${AI_MEMORY_GH_TOKEN:-$AI_MEMORY_GITHUB_TOKEN}"; }; f'
 
-if [ -d "$WIKI_DIR/.git" ]; then
+if git -C "$WIKI_DIR" remote get-url origin >/dev/null 2>&1; then
   # why: hook runs on every session including resumed ones; a cached clone only needs an update, and a failed update must not block the session.
   [ -z "${AI_MEMORY_GH_TOKEN:-}${AI_MEMORY_GITHUB_TOKEN:-}" ] || git -C "$WIKI_DIR" -c credential.helper="$CRED" pull -q --ff-only || true
 elif [ -n "${AI_MEMORY_GH_TOKEN:-}${AI_MEMORY_GITHUB_TOKEN:-}" ]; then
+  # why: `ai-memory init` creates an empty local wiki repo (no origin) here; keep it aside so the clone target is free.
+  [ ! -e "$WIKI_DIR" ] || mv "$WIKI_DIR" "$WIKI_DIR.init-$(date +%s)"
   git -c credential.helper="$CRED" clone -q "$WIKI_URL" "$WIKI_DIR" || exit 0
 else
   echo "skip: set AI_MEMORY_GH_TOKEN in the cloud environment variables to clone the wiki" >&2
