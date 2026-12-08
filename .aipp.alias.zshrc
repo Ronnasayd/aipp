@@ -68,7 +68,17 @@ alias lhi="LEFTHOOK_CONFIG=$AI_PROJECT_ROOT_DIR/lefthook/lefthook.yml lefthook i
 alias scvm="export CAVEMAN_DEFAULT_MODE=off && echo 'off' > $CLAUDE_CONFIG_DIR/.caveman-active" # stop caveman
 alias acvm="export CAVEMAN_DEFAULT_MODE=full && echo 'full' > $CLAUDE_CONFIG_DIR/.caveman-active" # activate  caveman
 alias mif="uv run --project "$AI_PROJECT_ROOT_DIR" python3 $AI_PROJECT_ROOT_DIR/scripts/manage-ignore-files.py"
-alias ccd="sudo rm -rf /tmp/.claude && cp -R $CLAUDE_CONFIG_DIR /tmp/.claude && export CLAUDE_CONFIG_DIR_ORIG=$CLAUDE_CONFIG_DIR CLAUDE_CONFIG_DIR=/tmp/.claude && echo 'CLAUDE_CONFIG_DIR set to /tmp/.claude for this shell session'"
+# why: unalias first, an old ccd alias would expand inside `ccd()` on re-source and break parsing
+unalias ccd 2>/dev/null
+# why: unique dir per run (mktemp) lets several sessions run in parallel without wiping each other
+ccd() {
+  local src="${CLAUDE_CONFIG_DIR_ORIG:-$CLAUDE_CONFIG_DIR}"
+  local dir
+  dir=$(mktemp -d /tmp/.claude-XXXXXX) || return 1
+  cp -R "$src/." "$dir" || return 1
+  export CLAUDE_CONFIG_DIR_ORIG="$src" CLAUDE_CONFIG_DIR="$dir"
+  echo "CLAUDE_CONFIG_DIR set to $dir for this shell session"
+}
 alias casv='bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh save "${CLAUDE_CONFIG_DIR_ORIG:?run ccd first}"' # Save live account token of this ccd session back into the original config dir accounts: claude-accounts-save
 alias tagi="git tag -a v0.1.0 -m 'Release v0.1.0'" # Create initial semantic-version tag to opt-in the post-commit bump hook: tag-init
 alias msks="$AI_PROJECT_ROOT_DIR/scripts/mask-secrets" # Run mask-secrets script: mask-secrets
