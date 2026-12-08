@@ -73,4 +73,4 @@ alias casv='bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh save "${CLAUDE_
 alias tagi="git tag -a v0.1.0 -m 'Release v0.1.0'" # Create initial semantic-version tag to opt-in the post-commit bump hook: tag-init
 alias msks="$AI_PROJECT_ROOT_DIR/scripts/mask-secrets" # Run mask-secrets script: mask-secrets
 alias ras="$AI_PROJECT_ROOT_DIR/scripts/aipp_settings.py reset $AI_PROJECT_ROOT_DIR"
-alias ocxc="ANTHROPIC_DEFAULT_OPUS_MODEL='ocx-claude-native--gpt-6.2-astra' ANTHROPIC_DEFAULT_SONNET_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_HAIKU_MODEL='ocx-claude-native--gpt-6-luna' ocx claude" # Run opencodex with claude
+alias ocxc="ANTHROPIC_DEFAULT_FABLE_MODEL='ocx-claude-native--gpt-6.2-astra' ANTHROPIC_DEFAULT_OPUS_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_SONNET_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_HAIKU_MODEL='ocx-claude-native--gpt-6-luna' ocx claude" # Run opencodex with claude
