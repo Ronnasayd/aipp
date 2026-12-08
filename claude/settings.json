@@ -422,8 +422,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v ai-memory &> /dev/null && ai-memory hook --event session-start --agent claude-code --server-url http://127.0.0.1:49374 --project-strategy repo-root --capture-mode allowlist | bash $AI_PROJECT_ROOT_DIR/scripts/ext-log.sh AiMemory-session-start",
-            "timeout": 10
+            "command": "bash \"${AI_PROJECT_ROOT_DIR:-$HOME/aipp}/scripts/ai-memory-cloud-session.sh\" >/dev/null 2>&1; command -v ai-memory &> /dev/null && ai-memory hook --event session-start --agent claude-code --server-url http://127.0.0.1:49374 --project-strategy repo-root --capture-mode allowlist | bash $AI_PROJECT_ROOT_DIR/scripts/ext-log.sh AiMemory-session-start",
+            "timeout": 300
           }
         ]
       },
