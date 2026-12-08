@@ -18,8 +18,12 @@ flowchart TD
     K --> L[Fix commit lands]
     L --> M[Re-sync to done]
     M --> H
-    J --> N[generate-docs skill, update mode<br/>scoped to diff/commits]
-    N --> O[Summary: tlc-spec-driven report<br/>+ taskmaster sync confirmation<br/>+ docs outcome]
+    J --> R[ponytail-review once<br/>scoped to run commits]
+    R --> S{Must fix findings?}
+    S -->|Yes -> fix task| K
+    S -->|No| N
+    N[generate-docs skill, update mode<br/>scoped to diff/commits]
+    N --> O[Summary: tlc-spec-driven report<br/>+ taskmaster sync confirmation<br/>+ review verdict<br/>+ docs outcome]
     O --> P[Save permanent memory if warranted]
     P --> Q[User does final commit/push]
 
