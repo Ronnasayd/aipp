@@ -32,5 +32,12 @@ fi
 if ! pgrep -f "$BIN serve" >/dev/null; then
   "$BIN" reindex
   nohup "$BIN" serve --transport http > "${TMPDIR:-/tmp}/ai-memory-server.log" 2>&1 < /dev/null &
+  SERVE_PID=$!
+  # why: the `ai-memory hook --event session-start` call chained after this script queries the server right away; wait (max ~10s) until it listens or dies.
+  for _ in $(seq 50); do
+    kill -0 "$SERVE_PID" 2>/dev/null || break
+    (exec 3<>/dev/tcp/127.0.0.1/49374) 2>/dev/null && break
+    sleep 0.2
+  done
 fi
 exit 0

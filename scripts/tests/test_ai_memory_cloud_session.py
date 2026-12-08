@@ -3,8 +3,19 @@
 import os
 from pathlib import Path
 import subprocess
+import time
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ai-memory-cloud-session.sh"
+
+
+def _push(seed: Path, name: str) -> None:
+    (seed / name).write_text("x\n", encoding="utf-8")
+    for args in (
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name],
+        ["push", "-q", "origin", "HEAD"],
+    ):
+        subprocess.run(["git", "-C", str(seed), *args], check=True)
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -12,13 +23,7 @@ def _setup(tmp_path: Path) -> tuple[Path, Path, Path]:
     seed = tmp_path / "seed"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "clone", "-q", str(remote), str(seed)], check=True)
-    (seed / "a.md").write_text("a\n", encoding="utf-8")
-    for args in (
-        ["add", "-A"],
-        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
-        ["push", "-q", "origin", "HEAD"],
-    ):
-        subprocess.run(["git", "-C", str(seed), *args], check=True)
+    _push(seed, "a.md")
     calls = tmp_path / "calls.log"
     fake_bin = tmp_path / "ai-memory"
     # why: fake binary logs its argument and exits, so `serve` never lingers.
@@ -74,13 +79,27 @@ def test_remote_with_token_clones_reindexes_and_serves(tmp_path: Path) -> None:
     )
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "wiki" / "a.md").exists()
-    subprocess.run(["sleep", "0.3"], check=True)
+    # why: serve runs in the background; poll instead of a fixed sleep.
+    deadline = time.monotonic() + 5
+    while _calls(calls) != ["reindex", "serve"] and time.monotonic() < deadline:
+        time.sleep(0.05)
     assert _calls(calls) == ["reindex", "serve"]
 
 
-def test_existing_clone_is_reused(tmp_path: Path) -> None:
+def test_existing_clone_is_reused_without_token(tmp_path: Path) -> None:
     remote, fake_bin, _ = _setup(tmp_path)
     _run(tmp_path, remote, fake_bin, CLAUDE_CODE_REMOTE="true", AI_MEMORY_GH_TOKEN="t")
     r = _run(tmp_path, remote, fake_bin, CLAUDE_CODE_REMOTE="true")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "wiki" / "a.md").exists()
+
+
+def test_existing_clone_is_updated_with_token(tmp_path: Path) -> None:
+    remote, fake_bin, _ = _setup(tmp_path)
+    _run(tmp_path, remote, fake_bin, CLAUDE_CODE_REMOTE="true", AI_MEMORY_GH_TOKEN="t")
+    _push(tmp_path / "seed", "b.md")
+    r = _run(
+        tmp_path, remote, fake_bin, CLAUDE_CODE_REMOTE="true", AI_MEMORY_GH_TOKEN="t"
+    )
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "wiki" / "b.md").exists()
