@@ -22,9 +22,8 @@ if [ "${CLAUDE_CODE_REMOTE:-true}" = "true" ]; then
   # why: scripts/ai-memory-wiki-sync.sh defaults to ~/.ai-memory/data/wiki.
   [ -e "$HOME/.ai-memory/data" ] || { mkdir -p "$HOME/.ai-memory" && ln -s "$HOME/.local/share/ai-memory" "$HOME/.ai-memory/data"; }
   # why: wiki clone, reindex and server start live in scripts/ai-memory-cloud-session.sh (SessionStart hook): this setup script runs before the environment's variables (the wiki token) exist, and the environment cache keeps no running processes.
-  # why: claude/.mcp.json has no ai-memory entry; register it in ~/.claude.json. Hooks need no install: claude/settings.json already calls `ai-memory hook` on 127.0.0.1:49374.
+  # why: no MCP registration; ~/.claude.json written here does not survive into the cloud session. Agents reach ai-memory via `ai-memory call`; hooks need no install: claude/settings.json already calls `ai-memory hook` on 127.0.0.1:49374.
   # hazard: never run `ai-memory install-hooks --apply` here; ~/.claude/settings.json is a symlink into this repo and would be rewritten.
-  "$HOME/.local/bin/ai-memory" install-mcp --client claude-code --apply --server-url "http://127.0.0.1:49374/mcp"
 fi
 
 git clone https://github.com/Ronnasayd/aipp.git "$HOME/aipp"
