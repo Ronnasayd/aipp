@@ -33,7 +33,6 @@ LOG = get_hooks_logger("MdPathRefsCheck")
 # why: planning docs cite files that do not exist yet but will be pushed later.
 EXEMPT_PREFIXES = (".specs/", "docs/plans/")
 
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1", re.DOTALL | re.MULTILINE)
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)")
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -61,21 +60,20 @@ def extract_refs(text: str, top_level: set[str]) -> set[str]:
     """Return file references from markdown links and path-like inline code.
 
     Args:
-        text: markdown to scan; fenced code blocks are skipped.
+        text: markdown to scan, fenced code blocks included.
         top_level: entries at the repo root, used to spot root-relative paths.
 
     Returns:
         set[str]: references with :line and #anchor suffixes stripped.
     """
-    prose = FENCE_RE.sub(" ", text)
     refs: set[str] = set()
-    for target in LINK_RE.findall(prose):
+    for target in LINK_RE.findall(text):
         if target.startswith("#") or SCHEME_RE.match(target):
             continue
         if NOT_A_PATH_RE.search(target):
             continue
         refs.add(_strip_location(target))
-    for token in INLINE_CODE_RE.findall(prose):
+    for token in INLINE_CODE_RE.findall(text):
         token = _strip_location(token.strip())
         if _looks_like_inline_path(token, top_level):
             refs.add(token)
@@ -133,7 +131,11 @@ def check_ref(ref: str, md_path: Path, root: Path) -> str | None:
         ]
     inside = [c for c in candidates if _within(c, root)]
     if not inside:
-        return "outside the repository"
+        # why: outside paths that are not existing files are URL routes or
+        # placeholders (/v1/models, /orders/:id), not lost file references.
+        if any(c.is_file() for c in candidates):
+            return "outside the repository"
+        return None
     existing = [c for c in inside if c.exists()]
     if not existing:
         return "does not exist in the repository"

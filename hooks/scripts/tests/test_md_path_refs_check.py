@@ -67,10 +67,10 @@ def test_missing_ignored_excluded_and_outside_refs_are_denied(
     repo: Path, run_hook: Callable
 ) -> None:
     """Every lost reference is listed with its reason."""
-    content = (
-        "[a](src/missing.py) `build/out.js` [n](notes.txt) "
-        f"[o]({repo.parent}/elsewhere/file.md)"
-    )
+    outside = repo.parent / "elsewhere" / "file.md"
+    outside.parent.mkdir()
+    outside.write_text("")
+    content = f"[a](src/missing.py) `build/out.js` [n](notes.txt) [o]({outside})"
     decision = run_hook(_write(repo, "README.md", content))
     assert decision is not None
     assert decision["permissionDecision"] == "deny"
@@ -92,14 +92,30 @@ def test_outside_repo_is_denied_even_if_it_exists(
     assert "outside the repository" in decision["permissionDecisionReason"]
 
 
+def test_outside_paths_that_are_not_files_pass(repo: Path, run_hook: Callable) -> None:
+    """URL routes and missing outside paths are not file references."""
+    content = (
+        "`/v1/models/image` `/orders/:orderId/items` "
+        f"[d]({repo.parent}/missing/file.md) `{repo.parent}`"
+    )
+    assert run_hook(_write(repo, "README.md", content)) is None
+
+
 def test_non_paths_are_ignored(repo: Path, run_hook: Callable) -> None:
-    """URLs, anchors, placeholders, slash commands, packages and fences are skipped."""
+    """URLs, anchors, placeholders, slash commands and packages are skipped."""
     content = (
         "[w](https://x.io/a) [h](#top) `<proj>/src/x.ts` `/hooks` "
         "`@scope/pkg` `origin/main` `src/*.py`\n"
-        "```\n[c](src/missing.py)\n```\n"
     )
     assert run_hook(_write(repo, "README.md", content)) is None
+
+
+def test_refs_inside_fenced_blocks_are_checked(repo: Path, run_hook: Callable) -> None:
+    """Write and Edit agree: a new ref in a fenced block is still a lost ref."""
+    content = "```\n[c](src/missing.py)\n```\n"
+    decision = run_hook(_write(repo, "README.md", content))
+    assert decision is not None
+    assert "`src/missing.py`: does not exist" in decision["permissionDecisionReason"]
 
 
 def test_only_new_refs_are_checked_on_edit(repo: Path, run_hook: Callable) -> None:
