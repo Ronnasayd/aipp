@@ -257,6 +257,70 @@ JSCPD_MIN_LINES = int(os.environ.get("JSCPD_MIN_LINES", "15"))
 # why: a batch of files makes one lint tool run long; the 30 s default of
 # run_command_cwd would kill it. Applies to every lint subprocess and jscpd.
 LINT_TIMEOUT_S = 300
+JSCPD_DEFAULT_IGNORE = ("**/.git/**", "**/unused/**", "**/legacy/**")
+# invariant: jscpd's own discovery order for dedicated config files.
+JSCPD_CONFIG_NAMES = (".jscpd.json", ".config/jscpd.json", ".config/.jscpd.json")
+
+
+def _load_jscpd_config(
+    scan_root: str, logger: logging.Logger, tag: str
+) -> tuple[Path | None, dict]:
+    """Find and parse the first jscpd config file at the scan root.
+
+    Args:
+        scan_root: Directory jscpd scans.
+        logger: Logger of the calling module.
+        tag: Log prefix.
+
+    Returns:
+        tuple: (config path, parsed dict); (None, {}) when absent or invalid.
+    """
+    for name in JSCPD_CONFIG_NAMES:
+        path = Path(scan_root) / name
+        text = read_file(path)
+        if text is None:
+            continue
+        try:
+            config = json.loads(text)
+        except json.JSONDecodeError as exc:
+            # why: a broken config must not block every write; run as unconfigured.
+            logger.warning("[%s] Invalid %s, ignored: %s", tag, path, exc)
+            return None, {}
+        if not isinstance(config, dict):
+            logger.warning("[%s] %s is not a JSON object, ignored", tag, path)
+            return None, {}
+        return path, config
+    return None, {}
+
+
+def _jscpd_config_args(scan_root: str, logger: logging.Logger, tag: str) -> list[str]:
+    """Build the jscpd argv (minus --output and path) honoring the scan-root config.
+
+    Args:
+        scan_root: Directory jscpd scans.
+        logger: Logger of the calling module.
+        tag: Log prefix.
+
+    Returns:
+        list[str]: `npx jscpd ...` argv.
+    """
+    config_path, config = _load_jscpd_config(scan_root, logger, tag)
+    ignore = list(JSCPD_DEFAULT_IGNORE)
+    if isinstance(config.get("ignore"), list):
+        ignore += [str(glob) for glob in config["ignore"]]
+    elif "ignore" in config:
+        logger.warning("[%s] %s: `ignore` is not a list, skipped", tag, config_path)
+    args = shlex.split("npx jscpd --no-tips --exit-code 1 --reporters json")
+    args += ["--ignore", ",".join(ignore)]
+    if config_path:
+        args += ["--config", str(config_path)]
+    # why: a CLI flag overrides the config key, so pass it only when the config
+    # leaves the key unset (precedence: config > env > default).
+    if "threshold" not in config:
+        args += ["--threshold", str(JSCPD_THRESHOLD)]
+    if "minLines" not in config:
+        args += ["--min-lines", str(JSCPD_MIN_LINES)]
+    return args
 
 
 def _rel_to_scan_root(path: Path, scan_root: str) -> str:
@@ -308,18 +372,26 @@ def run_jscpd(
     quiet. `output` is the parsed jscpd-report.json (structured duplicates
     list) when available, since agents parse structured data far more
     reliably than the console reporter's text table.
+
+    A `.jscpd.json` (or `.config/jscpd.json`) at the scan root is passed via
+    `--config`: its `ignore` is merged into the built-in ignores, and its
+    `threshold`/`minLines` win over JSCPD_THRESHOLD/JSCPD_MIN_LINES.
     """
     scan_root = os.environ.get("CLAUDE_PROJECT_DIR", project_root)
     report_dir = tmp_project_dir(project_root, "jscpd-reports") / tag
     ensure_dir(report_dir)
-    cmd = (
-        f"npx jscpd --no-tips --exit-code 1 --reporters json "
-        f"--ignore '**/.git/**,**/unused/**,**/legacy/**' "
-        f"--threshold {JSCPD_THRESHOLD} --min-lines {JSCPD_MIN_LINES} "
-        f"--output {report_dir} {shlex.quote(scan_root)}"
+    cmd = shlex.join(
+        [
+            *_jscpd_config_args(scan_root, logger, tag),
+            "--output",
+            str(report_dir),
+            scan_root,
+        ]
     )
-    logger.debug("[%s] Executing: %s (cwd=%s)", tag, cmd, project_root)
-    result = run_command_cwd(cmd, cwd=project_root, timeout=LINT_TIMEOUT_S)
+    # why: jscpd auto-discovers a config in its cwd; running at the scan root
+    # keeps a subproject config from applying only when a per-language hook ran.
+    logger.debug("[%s] Executing: %s (cwd=%s)", tag, cmd, scan_root)
+    result = run_command_cwd(cmd, cwd=scan_root, timeout=LINT_TIMEOUT_S)
     logger.debug("[%s] jscpd result: success=%s", tag, result["success"])
 
     report_path = report_dir / "jscpd-report.json"
