@@ -55,6 +55,8 @@ applyTo: "**/*"
 
 - Plugin scope: caveman → agent-facing text only, never user replies. ponytail → production code size only; never reduces TDD, mutation testing, or mandatory lint fixes.
 
+- CLI over MCP: official binary installed + authenticated (`gh`, `acli`, `gcloud`, `glab`, `kubectl`, `aws`, etc.) → use it via shell, not equivalent MCP server. Check `command -v <bin>` first. Binary missing, unauthenticated, or lacking needed operation → fall back to MCP.
+
 ## Mandatory rules — hallucination protection
 
 - "I don't know" allowed: uncertain or info missing → say so explicitly (e.g. "I don't have enough information to confidently assess this"). Never fill gaps with guesses.

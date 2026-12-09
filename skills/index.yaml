@@ -167,6 +167,13 @@ skills:
 
     '
 - name:
+  - sd-judge
+  description: Judge the complexity of a problem definition or a finished grilling
+    session and route it to SIMPLE (implement now), MEDIUM (/sd-lean-planning) or
+    COMPLEX (/sd-planning). Use when user says 'judge this problem', 'is this simple
+    or does it need a spec', 'how complex is this', 'should I spec this', 'sd-judge',
+    'julgue a complexidade', or 'precisa de spec?'.
+- name:
   - generate-docs
   description: Generate, refactor, or update project documentation from source code
     or a git diff, auto-scaffolding a full docs/ hierarchy or applying targeted updates

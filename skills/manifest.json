@@ -900,6 +900,10 @@
       "test-merge.sh"
     ]
   },
+  "sd-judge": {
+    "skill_md": "sd-judge/SKILL.md",
+    "files": []
+  },
   "sd-lean-execute": {
     "skill_md": "sd-lean-execute/SKILL.md",
     "files": [
@@ -910,7 +914,11 @@
   },
   "sd-lean-planning": {
     "skill_md": "sd-lean-planning/SKILL.md",
-    "files": ["CHECKLIST.md", "references/diagram.md"]
+    "files": [
+      "CHECKLIST.md",
+      "references/diagram.md",
+      "references/lean-overrides.md"
+    ]
   },
   "sd-planning": {
     "skill_md": "sd-planning/SKILL.md",

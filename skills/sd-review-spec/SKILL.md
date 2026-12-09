@@ -12,7 +12,7 @@ Audit spec docs (spec.md, design.md, tasks.md, or tlc-spec-lean's plan.md + chec
 
 ## Review depth (argument)
 
-`depth=low|medium|high` or the bare word; missing/unrecognized → `medium`. Changes only Step 5.5. Report-only runs never reach Step 5.5: sd-planning skips it and applies depth to its own loop; sd-lean-planning runs report-only.
+`depth=low|medium|high` or the bare word; missing/unrecognized → `medium`. Changes only Step 5.5. Report-only runs never reach Step 5.5: sd-planning and sd-lean-planning skip it and apply depth to their own loop.
 
 | Depth            | Step 5.5 re-verifies fixes of                                    | Loop ends when                                                                            | Cost    | Use when                                            |
 | ---------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------- | --------------------------------------------------- |

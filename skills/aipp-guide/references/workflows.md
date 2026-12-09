@@ -12,6 +12,7 @@ The `sd-*` planning and execution skills set `disable-model-invocation: true`, s
 | ------------------------------------------------------------- | -------------------------------------------- |
 | Idea is still unshaped, unsure whether to build it            | `tlc-discover`                               |
 | Plan needs to be pressure-tested through questions            | `/sd-grilling`                               |
+| Unsure if a problem needs a spec, a lean plan or none         | `/sd-judge`                                  |
 | Feature that needs a spec, a design and a task list           | `/sd-planning`, then `/sd-execute`           |
 | Feature that needs one plan and proof-backed checks, no tasks | `/sd-lean-planning`, then `/sd-lean-execute` |
 | See which files a change touches before starting              | `context-map`                                |
@@ -33,10 +34,10 @@ The `sd-*` planning and execution skills set `disable-model-invocation: true`, s
 
 ### Lean path: `/sd-lean-planning` then `/sd-lean-execute`
 
-1. `/sd-lean-planning` writes `plan.md` with `tlc-spec-lean`, adds an independent review, offers an optional `requirements.md` review sheet, then waits for approval.
+1. `/sd-lean-planning` first settles the review depth (`low`, `medium` or `high`), the same as `/sd-planning`. Then it writes `plan.md` with `tlc-spec-lean`. At `medium` and `high`, independent sub-agents review `plan.md` from three review focuses. An independent sub-agent then audits the plan against the code, and the depth sets how many times it re-checks the fixes. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
 2. After approval it writes `checks.md` and freezes it with `validate_checks.py`. It stops there and does not build.
-3. A change under roughly three files with no one-way door takes a short path: only `checks.md`.
-4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice, then runs `check_proofs.py`, a Verifier and `validate_verification.py`.
+3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, always at depth `low`.
+4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
 
 `/sd-execute` needs the Task Master tag. If the feature was not registered, run `sd-insert-taskmaster` first. The lean path does not use Task Master.
 
