@@ -253,6 +253,11 @@
           },
           {
             "type": "command",
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/md_path_refs_check.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/context_refs.py",
             "timeout": 10
           }
@@ -1055,7 +1060,7 @@
   },
   "plansDirectory": "./docs/plans/",
   "voice": {
-    "enabled": false,
+    "enabled": true,
     "mode": "hold"
   },
   "skipDangerousModePermissionPrompt": true,
@@ -1065,5 +1070,6 @@
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
-  "voiceEnabled": false
+  "voiceEnabled": true,
+  "language": "Portuguese"
 }

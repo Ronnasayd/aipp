@@ -7,14 +7,18 @@ content is fine.
 """
 
 import fnmatch
-import json
 import os
 from pathlib import Path
 import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
-from utils import get_by_key, get_hooks_logger, load_md_write_target
+from utils import (
+    emit_pretooluse_decision,
+    get_by_key,
+    get_hooks_logger,
+    load_md_write_target,
+)
 
 LOG = get_hooks_logger("MdLanguageCheck")
 
@@ -85,19 +89,13 @@ def main() -> None:
     if not _looks_portuguese(content):
         sys.exit(0)
 
-    output = {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "ask",
-            "permissionDecisionReason": (
-                f"{Path(file_path).name} is in a language-controlled docs "
-                f"directory: content should be in {MD_LANGUAGE}, but it looks "
-                "Portuguese. Save anyway?"
-            ),
-        }
-    }
-    LOG.debug("[asked]: %s", json.dumps(output, ensure_ascii=False))
-    print(json.dumps(output, ensure_ascii=False))  # noqa: T201
+    emit_pretooluse_decision(
+        "ask",
+        f"{Path(file_path).name} is in a language-controlled docs "
+        f"directory: content should be in {MD_LANGUAGE}, but it looks "
+        "Portuguese. Save anyway?",
+        LOG,
+    )
     sys.exit(0)
 
 
