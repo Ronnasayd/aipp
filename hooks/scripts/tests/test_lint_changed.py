@@ -35,6 +35,7 @@ import lint_changed  # noqa: E402
 import php_lint  # noqa: E402
 import python_lint  # noqa: E402
 import shell_lint  # noqa: E402
+from test_jscpd_config import argv_flags  # noqa: E402
 import typescript_lint  # noqa: E402
 import utils  # noqa: E402
 
@@ -305,12 +306,7 @@ def _jscpd_flags(
     root = project_root or repo.root
     utils.run_jscpd([repo.write("a.py").resolve()], str(root), LOG, "T")
     ((argv, cwd),) = spy.calls
-    flags: dict[str, str | None] = {}
-    for i, arg in enumerate(argv):
-        if arg.startswith("--"):
-            nxt = argv[i + 1] if i + 1 < len(argv) else None
-            flags[arg] = None if nxt is None or nxt.startswith("--") else nxt
-    return flags, cwd
+    return argv_flags(argv), cwd
 
 
 def test_jscpd_no_config(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -323,38 +319,18 @@ def test_jscpd_no_config(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_jscpd_config_wins(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = repo.write(".jscpd.json", json.dumps({"ignore": ["gen/**"], "threshold": 0}))
+    repo.write(".jscpd.json", json.dumps({"ignore": ["gen/**"], "threshold": 0}))
     sub = repo.root / "pkg"
     sub.mkdir()
 
     flags, cwd = _jscpd_flags(repo, monkeypatch, project_root=sub)
 
-    assert flags["--config"] == str(cfg)
+    # why: --config makes jscpd strict on bad keys; cwd lets it auto-discover the file
+    assert "--config" not in flags
     assert flags["--ignore"] == "**/.git/**,**/unused/**,**/legacy/**,gen/**"
     assert "--threshold" not in flags
     assert flags["--min-lines"] == str(utils.JSCPD_MIN_LINES)
     assert cwd == str(repo.root)
-
-
-def test_jscpd_dot_config(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = repo.write(".config/jscpd.json", json.dumps({"minLines": 3, "ignore": "g"}))
-
-    flags, _ = _jscpd_flags(repo, monkeypatch)
-
-    assert flags["--config"] == str(cfg)
-    assert "--min-lines" not in flags
-    # why: a non-list `ignore` is skipped, built-in ignores still apply
-    assert flags["--ignore"] == "**/.git/**,**/unused/**,**/legacy/**"
-
-
-def test_jscpd_bad_config(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo.write(".jscpd.json", "{not json")
-
-    flags, _ = _jscpd_flags(repo, monkeypatch)
-
-    assert "--config" not in flags
-    assert flags["--ignore"] == "**/.git/**,**/unused/**,**/legacy/**"
-    assert flags["--threshold"] == str(utils.JSCPD_THRESHOLD)
 
 
 def _success(result: dict, key: str) -> bool | None:

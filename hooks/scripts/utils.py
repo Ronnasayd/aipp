@@ -258,8 +258,13 @@ JSCPD_MIN_LINES = int(os.environ.get("JSCPD_MIN_LINES", "15"))
 # run_command_cwd would kill it. Applies to every lint subprocess and jscpd.
 LINT_TIMEOUT_S = 300
 JSCPD_DEFAULT_IGNORE = ("**/.git/**", "**/unused/**", "**/legacy/**")
-# invariant: jscpd's own discovery order for dedicated config files.
-JSCPD_CONFIG_NAMES = (".jscpd.json", ".config/jscpd.json", ".config/.jscpd.json")
+# invariant: jscpd's own discovery order; package.json holds it under `jscpd`.
+JSCPD_CONFIG_NAMES = (
+    ".jscpd.json",
+    ".config/jscpd.json",
+    ".config/.jscpd.json",
+    "package.json",
+)
 
 
 def _load_jscpd_config(
@@ -283,12 +288,16 @@ def _load_jscpd_config(
         try:
             config = json.loads(text)
         except json.JSONDecodeError as exc:
-            # why: a broken config must not block every write; run as unconfigured.
+            # why: jscpd skips a broken file and tries the next one; mirror it.
             logger.warning("[%s] Invalid %s, ignored: %s", tag, path, exc)
-            return None, {}
+            continue
+        if name == "package.json":
+            if not isinstance(config, dict) or "jscpd" not in config:
+                continue
+            config = config["jscpd"]
         if not isinstance(config, dict):
             logger.warning("[%s] %s is not a JSON object, ignored", tag, path)
-            return None, {}
+            continue
         return path, config
     return None, {}
 
@@ -312,8 +321,6 @@ def _jscpd_config_args(scan_root: str, logger: logging.Logger, tag: str) -> list
         logger.warning("[%s] %s: `ignore` is not a list, skipped", tag, config_path)
     args = shlex.split("npx jscpd --no-tips --exit-code 1 --reporters json")
     args += ["--ignore", ",".join(ignore)]
-    if config_path:
-        args += ["--config", str(config_path)]
     # why: a CLI flag overrides the config key, so pass it only when the config
     # leaves the key unset (precedence: config > env > default).
     if "threshold" not in config:
