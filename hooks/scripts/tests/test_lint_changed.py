@@ -12,6 +12,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,7 @@ import lint_changed  # noqa: E402
 import php_lint  # noqa: E402
 import python_lint  # noqa: E402
 import shell_lint  # noqa: E402
+from test_jscpd_config import argv_flags  # noqa: E402
 import typescript_lint  # noqa: E402
 import utils  # noqa: E402
 
@@ -202,22 +204,24 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeRepo:
 
 @dataclass
 class TimeoutSpy:
-    """Stand-in for run_command_cwd that records the timeout it receives."""
+    """Stand-in for run_command_cwd that records argv, cwd and timeout."""
 
     timeouts: list[int] = field(default_factory=list)
+    calls: list[tuple[list[str], str | None]] = field(default_factory=list)
 
     def __call__(self, cmd: str, cwd: str | None = None, timeout: int = 30) -> dict:
-        """Record `timeout` and report an empty success.
+        """Record the split command, cwd and timeout; report an empty success.
 
         Args:
-            cmd: Ignored command line.
-            cwd: Ignored working directory.
+            cmd: Shell command line.
+            cwd: Working directory.
             timeout: Timeout the caller passed (30 when it passed none).
 
         Returns:
             dict: A successful, empty command result.
         """
         self.timeouts.append(timeout)
+        self.calls.append((shlex.split(cmd), cwd))
         return {"success": True, "output": "", "error": ""}
 
 
@@ -281,6 +285,52 @@ def test_jscpd_timeout_300(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> N
     utils.run_jscpd([repo.write("a.py").resolve()], str(repo.root), LOG, "T")
 
     assert spy.timeouts == [300]
+
+
+def _jscpd_flags(
+    repo: FakeRepo, monkeypatch: pytest.MonkeyPatch, project_root: Path | None = None
+) -> tuple[dict[str, str | None], str | None]:
+    """Run run_jscpd with a CmdSpy and return its `--flag value` map and cwd.
+
+    Args:
+        repo: Fake repo; its root is the scan root.
+        monkeypatch: pytest monkeypatch.
+        project_root: Hook project root; defaults to the repo root.
+
+    Returns:
+        tuple: ({flag: value or None}, cwd) of the single jscpd call.
+    """
+    spy = TimeoutSpy()
+    monkeypatch.setattr(utils, "run_command_cwd", spy)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(repo.root))
+    root = project_root or repo.root
+    utils.run_jscpd([repo.write("a.py").resolve()], str(root), LOG, "T")
+    ((argv, cwd),) = spy.calls
+    return argv_flags(argv), cwd
+
+
+def test_jscpd_no_config(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
+    flags, _ = _jscpd_flags(repo, monkeypatch)
+
+    assert "--config" not in flags
+    assert flags["--ignore"] == "**/.git/**,**/unused/**,**/legacy/**"
+    assert flags["--threshold"] == str(utils.JSCPD_THRESHOLD)
+    assert flags["--min-lines"] == str(utils.JSCPD_MIN_LINES)
+
+
+def test_jscpd_config_wins(repo: FakeRepo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write(".jscpd.json", json.dumps({"ignore": ["gen/**"], "threshold": 0}))
+    sub = repo.root / "pkg"
+    sub.mkdir()
+
+    flags, cwd = _jscpd_flags(repo, monkeypatch, project_root=sub)
+
+    # why: --config makes jscpd strict on bad keys; cwd lets it auto-discover the file
+    assert "--config" not in flags
+    assert flags["--ignore"] == "**/.git/**,**/unused/**,**/legacy/**,gen/**"
+    assert "--threshold" not in flags
+    assert flags["--min-lines"] == str(utils.JSCPD_MIN_LINES)
+    assert cwd == str(repo.root)
 
 
 def _success(result: dict, key: str) -> bool | None:
