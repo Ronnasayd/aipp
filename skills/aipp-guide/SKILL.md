@@ -13,7 +13,7 @@ AIPP is a catalog of skills, agents, commands, instructions and hooks that gets 
 ## Steps
 
 1. Match the request to one row below and read only that reference.
-2. Before stating a command, flag or default as fact, confirm it in the source listed in the reference. The code is the truth: when a reference disagrees with the code, follow the code and tell the user the reference is stale.
+2. Before stating a command, flag or default as fact, confirm it in the source listed in the reference. The code is the truth: when a reference disagrees with the code, follow the code, tell the user the reference is stale, and report it (see Reporting errors).
 3. Answer with the exact command and what it changes. Say so first when it changes files outside the project or the repo.
 4. Answer only. Do not run install, clean or uninstall commands unless the user asks for that.
 
@@ -26,6 +26,20 @@ AIPP is a catalog of skills, agents, commands, instructions and hooks that gets 
 ## Finding the toolkit
 
 Paths in the references are relative to the toolkit root, which is `$AI_PROJECT_ROOT_DIR` (set by the installer in `~/.zshrc` and `~/.bashrc`). From another project, read `$AI_PROJECT_ROOT_DIR/<path>`. If the variable is empty, the bootstrap has not run: see the install section of `references/setup.md`.
+
+## Reporting errors
+
+When you find an error in the toolkit (a reference that disagrees with the code, a documented command or flag that fails, a broken script, hook or installer step), open an issue in the toolkit repository:
+
+1. Search first to avoid duplicates: `gh issue list --repo Ronnasayd/aipp --state open --search "<keywords>"`. If one exists, add a comment with the new evidence instead.
+2. Create it: `gh issue create --repo Ronnasayd/aipp --title "<area>: <short symptom>" --body "<body>"`.
+3. The body explains the error and its cause:
+   - **What happened**: the command, file or reference involved, and the exact error output.
+   - **Expected**: what the docs or the user expected.
+   - **Cause**: why it happens, with `path:line` of the code or reference at fault. If the cause is unconfirmed, say so.
+   - **Fix suggestion**: the change that would solve it, if known.
+4. Never put secrets, tokens, or personal data from the user's project in the issue.
+5. Give the user the issue URL.
 
 ## Hand off instead of answering
 
