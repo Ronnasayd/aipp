@@ -1952,5 +1952,27 @@ def emit_additional_context(event: str, context: str, logger: logging.Logger) ->
     print(text)  # noqa: T201 - hook stdout protocol
 
 
+def emit_pretooluse_decision(
+    decision: str, reason: str, logger: logging.Logger
+) -> None:
+    """Print a PreToolUse permission decision (allow, ask or deny).
+
+    Args:
+        decision: permissionDecision value.
+        reason: permissionDecisionReason shown to the agent or user.
+        logger: the calling hook's logger.
+    """
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    }
+    text = json.dumps(output, ensure_ascii=False)
+    logger.debug("[%s]: %s", decision, text)
+    print(text)  # noqa: T201 - hook stdout protocol
+
+
 if __name__ == "__main__":
     _demo_truncate_large_output()

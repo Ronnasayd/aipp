@@ -5,12 +5,11 @@ Guards against unintended boilerplate. Overwriting existing files and allowed
 locations stay silent.
 """
 
-import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
-from utils import get_hooks_logger, load_md_write_target
+from utils import emit_pretooluse_decision, get_hooks_logger, load_md_write_target
 
 LOG = get_hooks_logger("MdLocationCheck")
 
@@ -23,6 +22,7 @@ ALLOWED_PATTERNS = [
     "/agents/",
     "/rules/",
     ".specs/",
+    ".agents/",
     "/templates/",
     "CLAUDE.md",
     "AGENTS.md",
@@ -49,19 +49,13 @@ def main() -> None:
     if Path(file_path).exists():
         sys.exit(0)
 
-    output = {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": (
-                f"Creating {Path(file_path).name} outside standard documentation "
-                "directories (docs/, skills/, agents/, commands/, .specs/, ...). "
-                "Move it there instead."
-            ),
-        }
-    }
-    LOG.debug("[blocked]: %s", json.dumps(output, ensure_ascii=False))
-    print(json.dumps(output, ensure_ascii=False))  # noqa: T201
+    emit_pretooluse_decision(
+        "deny",
+        f"Creating {Path(file_path).name} outside standard documentation "
+        "directories (docs/, skills/, agents/, commands/, .specs/, ...). "
+        "Move it there instead.",
+        LOG,
+    )
     sys.exit(0)
 
 
