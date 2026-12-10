@@ -4,52 +4,48 @@ import { PANE, BAND, setupHooks } from "./helpers";
 async function start(
   $: any,
   on: any,
-  hasDifft: boolean,
-  repoFiles: Record<string, string> = {}
+  opts: {
+    repoFiles?: Record<string, string>;
+    numstat?: (file: string) => string;
+    tracked?: boolean;
+    exists?: boolean;
+  } = {}
 ) {
+  const { repoFiles = {}, tracked = true, exists = true } = opts;
+  const numstat = opts.numstat ?? ((f: string) => `12\t3\t${f}`);
   setupHooks(on);
   on("ui.open", () => ({ value: { isPlaced: true } }));
   on("tool.call", () => ({ result: { text: "ok" } }) as never);
   on("agent.list", () => ({ value: [] }) as never);
-  const runs: { argv: string[]; init?: { env?: Record<string, string> } }[] =
-    [];
-  on("process.run", (_: any, e: any) => {
-    runs.push(e);
-    if (e.argv[0] === "difft") {
-      return {
-        value: { exitCode: hasDifft ? 0 : 127, stdout: "", stderr: "" }
-      } as never;
-    }
-    const isDiff = e.argv.includes("diff") && !e.argv.includes("--name-only");
-    const listed = repoFiles[e.argv[1]];
-    if (listed !== undefined) {
-      return { value: { exitCode: 0, stdout: listed, stderr: "" } } as never;
-    }
-    return {
-      value: {
-        exitCode: 0,
-        stdout: isDiff
-          ? `\x1b[92;1mDIFF\x1b[0m ${e.argv.at(-1)}\x1b[38;2;255;0;0m!\x1b[K`
-          : "",
-        stderr: ""
-      }
-    } as never;
-  });
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
-  await $.command.run({ command: "tool-history", args: "" } as never);
-  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
-  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
-  return { band, pane, runs };
-}
-
-test("diff tab diffs only edited files, through difft when present", async ($, on) => {
+  on("fs.exists", () => ({ value: exists }) as never);
   const writes: string[] = [];
   on("fs.write", (_: any, e: any) => {
     writes.push(e.path);
     return { value: undefined } as never;
   });
-  on("fs.exists", () => ({ value: true }) as never);
-  const { band, pane, runs } = await start($, on, true);
+  const runs: { argv: string[]; init?: { cwd?: string } }[] = [];
+  on("process.run", (_: any, e: any) => {
+    runs.push(e);
+    const ok = (stdout: string, exitCode = 0) =>
+      ({ value: { exitCode, stdout, stderr: "" } }) as never;
+    if (e.argv.includes("--numstat")) return ok(numstat(e.argv.at(-1)));
+    if (e.argv.includes("--error-unmatch")) return ok("", tracked ? 0 : 1);
+    // why: no listed answer means "not a repo", so rev-parse must fail.
+    const listed = repoFiles[e.argv[1]];
+    return ok(listed ?? "", listed === undefined ? 1 : 0);
+  });
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+  await $.command.run({ command: "tool-history", args: "" } as never);
+  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
+  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  return { band, pane, runs, writes };
+}
+
+const listText = async (pane: any) =>
+  (await pane.find({ type: "Box", key: "list" }))?.text ?? "";
+
+test("diff tab lists edited files as VS Code links with line counts", async ($, on) => {
+  const { band, pane, runs, writes } = await start($, on);
   await $.tool.call({ tool: "Bash", command: "ls", tool_use_id: "b" } as never);
   await $.tool.call({
     tool: "Edit",
@@ -60,21 +56,17 @@ test("diff tab diffs only edited files, through difft when present", async ($, o
   expect((await band.find({ type: "Button", key: "diff" }))?.text).toBe("📝");
   await band.press({ key: "diff" });
 
-  const text = (await pane.find({ type: "Box", key: "list" }))?.text ?? "";
-  expect(text).toBe("↗ VS CodeDIFF /repo/a.ts!");
-  const diffRun = runs.find((r) => r.argv.includes("--color=always"))!;
-  expect(diffRun.argv).toContain("--ext-diff");
-  expect(diffRun.init?.env?.GIT_EXTERNAL_DIFF).toContain("--color always");
+  expect(await listText(pane)).toBe("↗ /repo/a.ts+12 −3");
   const list = (await pane.find({ type: "Box", key: "list" })) as any;
-  const drawn = list.children[0].children[1].children.map((seg: any) => [
-    seg.props,
-    seg.children[0]
+  const stat = list.children[0].children[1];
+  const colored = stat.children
+    .filter((c: any) => typeof c === "object")
+    .map((c: any) => [c.props.color, c.children[0]]);
+  expect(colored).toEqual([
+    ["green", "+12"],
+    ["red", "−3"]
   ]);
-  expect(drawn).toEqual([
-    [{ color: "greenBright", bold: true }, "DIFF"],
-    [undefined, " /repo/a.ts"],
-    [{ color: "#ff0000" }, "!"]
-  ]);
+  expect(runs.some((r) => r.argv[0] === "difft")).toBe(false);
 
   await pane.press({ key: "vscode-/repo/a.ts" });
   const show = runs.find((r) => r.argv[1] === "show")!;
@@ -89,41 +81,66 @@ test("diff tab diffs only edited files, through difft when present", async ($, o
   expect(writes).toEqual(["/tmp/tool-history/HEAD_repo_a.ts"]);
 });
 
-test("diff tab falls back to plain git diff without difft", async ($, on) => {
-  const { band, runs } = await start($, on, false);
+test("diff tab marks untracked files as new", async ($, on) => {
+  const { band, pane } = await start($, on, {
+    tracked: false,
+    numstat: (f) => `40\t0\t${f}`
+  });
   await $.tool.call({
     tool: "Write",
-    file_path: "/repo/b.ts",
+    file_path: "/repo/new.ts",
     tool_use_id: "w"
   } as never);
   await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("↗ /repo/new.ts+40 (novo)");
+});
 
-  const diffRun = runs.find((r) => r.argv.includes("--color=always"))!;
-  expect(diffRun.argv).toContain("--no-ext-diff");
+test("diff tab marks a tracked file that is gone as removed", async ($, on) => {
+  const { band, pane } = await start($, on, {
+    exists: false,
+    numstat: (f) => `0\t25\t${f}`
+  });
+  await $.tool.call({
+    tool: "Edit",
+    file_path: "/repo/old.ts",
+    tool_use_id: "e"
+  } as never);
+  await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("↗ /repo/old.ts−25 (removido)");
+});
+
+test("diff tab marks binary files", async ($, on) => {
+  const { band, pane } = await start($, on, {
+    numstat: (f) => `-\t-\t${f}`
+  });
+  await $.tool.call({
+    tool: "Write",
+    file_path: "/repo/logo.png",
+    tool_use_id: "w"
+  } as never);
+  await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("↗ /repo/logo.png(binário)");
+});
+
+test("diff tab hides files with no changes", async ($, on) => {
+  const { band, pane } = await start($, on, { numstat: () => "" });
+  await $.tool.call({
+    tool: "Edit",
+    file_path: "/repo/same.ts",
+    tool_use_id: "e"
+  } as never);
+  await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("No changes.");
 });
 
 test("diff tab says so when nothing was edited", async ($, on) => {
-  const { band, pane } = await start($, on, true);
+  const { band, pane } = await start($, on);
   await band.press({ key: "diff" });
-
-  const text = (await pane.find({ type: "Box", key: "list" }))?.text ?? "";
-  expect(text).toBe("No files edited in this session.");
+  expect(await listText(pane)).toBe("No files edited in this session.");
 });
 
 test("diff tab marks an untracked file that is gone as removed", async ($, on) => {
-  setupHooks(on);
-  on("ui.open", () => ({ value: { isPlaced: true } }));
-  on("tool.call", () => ({ result: { text: "ok" } }) as never);
-  on("agent.list", () => ({ value: [] }) as never);
-  on("fs.exists", () => ({ value: false }) as never);
-  on(
-    "process.run",
-    () => ({ value: { exitCode: 1, stdout: "", stderr: "" } }) as never
-  );
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
-  await $.command.run({ command: "tool-history", args: "" } as never);
-  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
-  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
+  const { band, pane } = await start($, on, { tracked: false, exists: false });
   await $.tool.call({
     tool: "Write",
     file_path: "/tmp/gone.txt",
@@ -132,60 +149,32 @@ test("diff tab marks an untracked file that is gone as removed", async ($, on) =
   await band.press({ key: "diff" });
 
   const list = (await pane.find({ type: "Box", key: "list" })) as any;
-  const [seg] = list.children[0].children[1].children;
+  const [seg] = list.children[0].children;
   expect(seg.children[0]).toBe("/tmp/gone.txt --- Removed");
   expect(seg.props).toEqual({ color: "redBright", bold: true });
+  expect(
+    await pane.find({ type: "Button", key: "vscode-/tmp/gone.txt" })
+  ).toBeUndefined();
 });
 
 test("diff tab also lists the session repo's changed and untracked files", async ($, on) => {
-  const { band, runs } = await start($, on, true, {
-    "rev-parse": "/repo\n",
-    diff: "bash-edited.ts\0",
-    "ls-files": "new.ts\0"
+  const { band, pane, runs } = await start($, on, {
+    repoFiles: {
+      "rev-parse": "/repo\n",
+      diff: "bash-edited.ts\0",
+      "ls-files": "new.ts\0"
+    }
   });
   await band.press({ key: "diff" });
 
-  const diffed = runs
-    .filter((r) => r.argv[1] === "diff" && !r.argv.includes("--name-only"))
-    .map((r) => r.argv.at(-1));
-  expect(diffed).toEqual(["/repo/bash-edited.ts", "/repo/new.ts"]);
-  const diffCwds = runs
-    .filter((r: any) => r.argv.includes("--color=always"))
-    .map((r: any) => r.init?.cwd);
-  expect(diffCwds).toEqual(["/repo", "/repo"]);
+  const counted = runs.filter((r) => r.argv.includes("--numstat"));
+  expect(counted.map((r) => r.argv.at(-1))).toEqual([
+    "/repo/bash-edited.ts",
+    "/repo/new.ts"
+  ]);
+  expect(counted.map((r) => r.init?.cwd)).toEqual(["/repo", "/repo"]);
   const nameOnly = runs.find((r) => r.argv.includes("--name-only"))!;
   expect(nameOnly.argv).toContain("--no-relative");
   expect(nameOnly.argv).toContain("--no-renames");
-});
-
-test("diff tab skips background colors and cuts long diffs at a line end", async ($, on) => {
-  setupHooks(on);
-  on("ui.open", () => ({ value: { isPlaced: true } }));
-  on("tool.call", () => ({ result: { text: "ok" } }) as never);
-  on("agent.list", () => ({ value: [] }) as never);
-  on("fs.exists", () => ({ value: true }) as never);
-  const line = `\x1b[38;2;255;0;0m${"x".repeat(80)}\x1b[0m\n`;
-  on("process.run", (_: any, e: any) => {
-    const stdout = e.argv.includes("--color=always")
-      ? `\x1b[32;48;2;0;34;0mADD\x1b[0m\n${line.repeat(1000)}`
-      : "";
-    return { value: { exitCode: 0, stdout, stderr: "" } } as never;
-  });
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
-  await $.command.run({ command: "tool-history", args: "" } as never);
-  const band = await $.ui.mount({ ...BAND, surface: "terminal" });
-  const pane = await $.ui.mount({ ...PANE, surface: "terminal" });
-  await $.tool.call({
-    tool: "Edit",
-    file_path: "/repo/a.ts",
-    tool_use_id: "e"
-  } as never);
-  await band.press({ key: "diff" });
-
-  const list = (await pane.find({ type: "Box", key: "list" })) as any;
-  const [first] = list.children[0].children[1].children;
-  expect([first.props, first.children[0]]).toEqual([{ color: "green" }, "ADD"]);
-  const text = list.text as string;
-  expect(text).not.toContain("[38;2");
-  expect(text).toMatch(/x\n?… \+\d+ chars$/);
+  expect(await listText(pane)).toContain("↗ bash-edited.ts");
 });

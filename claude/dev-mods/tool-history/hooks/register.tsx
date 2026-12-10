@@ -168,81 +168,18 @@ async function openFullResult(
 }
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-// why: same ~100k-char ui.render limit as RESULT_CHARS_SHOWN, with room for
-// a diff worth reading.
-const DIFF_CHARS_SHOWN = 50000;
-
-type FileDiff = { file: string; cwd: string; text: string };
-type AnsiStyle = { color?: string; bold?: boolean; dimColor?: boolean };
-type AnsiSegment = AnsiStyle & { text: string };
-const ANSI_COLORS = [
-  "black",
-  "red",
-  "green",
-  "yellow",
-  "blue",
-  "magenta",
-  "cyan",
-  "white"
-];
-// eslint-disable-next-line no-control-regex
-const SGR = /\x1b\[([0-9;]*)m/g;
-
-/**
- * Applies one SGR escape's parameters (`1`, `92;1`, `38;2;r;g;b`) to a style.
- * @param style - The style in force before the escape.
- * @param params - The escape's `;`-separated parameters ("" means reset).
- * @returns The style in force after it.
- */
-function applySgr(style: AnsiStyle, params: string): AnsiStyle {
-  const codes = params.split(";").map(Number);
-  let next: AnsiStyle = { ...style };
-  for (let i = 0; i < codes.length; i++) {
-    const code = codes[i];
-    if (code === 0) next = {};
-    else if (code === 1) next.bold = true;
-    else if (code === 2) next.dimColor = true;
-    else if (code === 22) next = { color: next.color };
-    else if (code === 39) delete next.color;
-    else if (code >= 30 && code <= 37) next.color = ANSI_COLORS[code - 30];
-    else if (code >= 90 && code <= 97)
-      next.color = `${ANSI_COLORS[code - 90]}Bright`;
-    else if (code === 38 || code === 48 || code === 58) {
-      // why: background (48) and underline (58) colors are not drawn, but
-      // their operands must be skipped or `48;2;0;1;32` reads as bold green.
-      const mode = codes[i + 1];
-      if (code === 38 && mode === 2) {
-        const rgb = codes.slice(i + 2, i + 5);
-        next.color = `#${rgb.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-      }
-      i += mode === 2 ? 4 : mode === 5 ? 2 : 0;
-    }
-  }
-  return next;
-}
-
-/**
- * Splits ANSI-colored text into styled runs the pane can draw as Text.
- * @param text - Text carrying SGR color escapes (difft or `git diff` output).
- * @returns Runs of plain text, each with the color/bold/dim in force; every
- *          other escape or control byte is dropped.
- */
-function parseAnsi(text: string): AnsiSegment[] {
-  const segments: AnsiSegment[] = [];
-  let style: AnsiStyle = {};
-  let last = 0;
-  const push = (chunk: string) => {
-    const clean = chunk.replace(ANSI_AND_CONTROL, "");
-    if (clean) segments.push({ ...style, text: clean });
-  };
-  for (const match of text.matchAll(SGR)) {
-    push(text.slice(last, match.index));
-    last = (match.index ?? 0) + match[0].length;
-    style = applySgr(style, match[1]);
-  }
-  push(text.slice(last));
-  return segments;
-}
+type FileDiff = {
+  file: string;
+  cwd: string;
+  label: string;
+  added: number;
+  removed: number;
+  isNew: boolean;
+  isDeleted: boolean;
+  isBinary: boolean;
+  isGone: boolean;
+  error: string;
+};
 
 // hazard: each file costs two git runs per render; a repo with hundreds of
 // changed or unignored files would stall the pane, so the list is capped.
@@ -277,19 +214,14 @@ async function listRepoChanges(
 }
 
 /**
- * Diffs every file the session edited, plus the session repo's changed and
- * untracked files, against git HEAD, through difftastic
- * when `difft` runs, else plain `git diff`, both with color on. Untracked or
- * out-of-repo files diff against /dev/null.
+ * Counts changed lines (`git diff --numstat`) for every file the session
+ * edited, plus the session repo's changed and untracked files, against git
+ * HEAD. Untracked or out-of-repo files count against /dev/null.
  * @param $ - The engine interface, used to read state and run git.
- * @param width - Pane columns, so difft wraps to fit.
- * @returns One colored diff (ANSI) per changed file with the git cwd it ran
- *          in, all together capped at DIFF_CHARS_SHOWN.
+ * @returns One entry per file with changes, labeled relative to the session
+ *          repo root (absolute outside it).
  */
-async function buildSessionDiff(
-  $: EngineInterface,
-  width: number
-): Promise<FileDiff[]> {
+async function buildSessionDiff($: EngineInterface): Promise<FileDiff[]> {
   // why: Bash edits never reach editedFiles; the repo's own change list
   // catches them (and changes made before the session).
   const repo = await listRepoChanges($);
@@ -297,63 +229,59 @@ async function buildSessionDiff(
   const files = [
     ...new Set([...(await read($, editedFiles)), ...repo.paths])
   ].slice(0, MAX_DIFF_FILES);
-  const hasDifft = await $.process.run(["difft", "--version"]).then(
-    (r) => r.exitCode === 0,
-    () => false
-  );
-  // why: a GIT_EXTERNAL_DIFF in the person's env (e.g. `difft --color never`)
-  // beats DFT_COLOR and diff.external, so the mod sets its own.
-  const env = {
-    GIT_EXTERNAL_DIFF: `difft --display inline --color always --width ${width}`
-  };
-  const extFlag = hasDifft ? "--ext-diff" : "--no-ext-diff";
   const parts = await Promise.all(
-    files.map(async (file) => {
+    files.map(async (file): Promise<FileDiff | undefined> => {
       // why: a nested repo (its own .git) under the session repo would
       // otherwise own files the session repo listed.
       const cwd = repoPaths.has(file)
         ? repo.root
         : file.slice(0, file.lastIndexOf("/")) || "/";
       const git = (args: string[]) =>
-        $.process.run(["git", ...args], { cwd, env }).catch(() => undefined);
+        $.process.run(["git", ...args], { cwd }).catch(() => undefined);
+      const label =
+        repo.root && file.startsWith(`${repo.root}/`)
+          ? file.slice(repo.root.length + 1)
+          : file;
+      const base = {
+        file,
+        cwd,
+        label,
+        added: 0,
+        removed: 0,
+        isNew: false,
+        isDeleted: false,
+        isBinary: false,
+        isGone: false,
+        error: ""
+      };
       const tracked = await git(["ls-files", "--error-unmatch", "--", file]);
       const isTracked = tracked?.exitCode === 0;
+      const exists = await $.fs.exists(file);
       // why: git has no old content for an untracked file that is gone, so
       // `--no-index` only errors; say it was removed instead.
-      if (!isTracked && !(await $.fs.exists(file))) {
-        return { file, cwd, text: `\x1b[91;1m${file} --- Removed\x1b[0m` };
-      }
+      if (!isTracked && !exists) return { ...base, isGone: true };
       const range = isTracked
         ? ["HEAD", "--", file]
         : ["--no-index", "--", "/dev/null", file];
-      const res = await git(["diff", extFlag, "--color=always", ...range]);
+      const res = await git(["diff", "--numstat", ...range]);
+      const stdout = res?.stdout.trim() ?? "";
       // why: a failed diff (repo with no HEAD yet) shows git's error, not nothing.
-      return { file, cwd, text: (res?.stdout || res?.stderr || "").trim() };
+      if (!stdout) {
+        const error = res?.stderr.trim() ?? "";
+        return error ? { ...base, error } : undefined;
+      }
+      const [added, removed] = stdout.split("\t");
+      return {
+        ...base,
+        added: Number(added) || 0,
+        removed: Number(removed) || 0,
+        isNew: !isTracked,
+        isDeleted: isTracked && !exists,
+        isBinary: added === "-"
+      };
     })
   );
-  const shown: FileDiff[] = [];
-  let used = 0;
-  for (const part of parts) {
-    if (!part.text) continue;
-    if (used >= DIFF_CHARS_SHOWN) break;
-    const room = DIFF_CHARS_SHOWN - used;
-    if (part.text.length <= room) {
-      shown.push(part);
-    } else {
-      // why: a cut mid-escape leaves `[38;2;25` as visible text; a newline
-      // never sits inside an escape. A single long line drops its partial tail.
-      const nl = part.text.lastIndexOf("\n", room);
-      const kept =
-        nl > 0
-          ? part.text.slice(0, nl)
-          : // eslint-disable-next-line no-control-regex
-            part.text.slice(0, room).replace(/\x1b[^m]*$/, "");
-      const cut = part.text.length - kept.length;
-      shown.push({ ...part, text: `${kept}\x1b[0m… +${cut} chars` });
-    }
-    used += part.text.length;
-  }
-  return shown;
+  return parts.filter((part): part is FileDiff => part !== undefined);
 }
 
 /**
@@ -690,33 +618,52 @@ export const register: Register = (on) => {
     const tab = await read($, activeTab);
     if (tab === "diff") {
       // hazard: runs git on every pane render; cache per edit if renders get slow.
-      const diffs = await buildSessionDiff($, e.props.bodyColumns);
+      const diffs = await buildSessionDiff($);
       const hasFiles = (await read($, editedFiles)).length > 0;
       return (
         <Box key="root" flexDirection="column">
           <Box key="list" flexDirection="column" gap={0}>
             {diffs.length > 0 ? (
               diffs.map((diff) => (
-                <Box key={`diff-${diff.file}`} flexDirection="column">
-                  <Button
-                    key={`vscode-${diff.file}`}
-                    plain
-                    onPress={() => openDiffInVscode($, diff)}
-                  >
-                    ↗ VS Code
-                  </Button>
-                  <Text>
-                    {parseAnsi(diff.text).map((seg, i) => (
-                      <Text
-                        key={`seg-${i}`}
-                        color={seg.color}
-                        bold={seg.bold}
-                        dimColor={seg.dimColor}
+                <Box key={`diff-${diff.file}`} flexDirection="row" gap={1}>
+                  {diff.isGone ? (
+                    <Text color="redBright" bold>
+                      {`${diff.file} --- Removed`}
+                    </Text>
+                  ) : (
+                    [
+                      <Button
+                        key={`vscode-${diff.file}`}
+                        plain
+                        onPress={() => openDiffInVscode($, diff)}
                       >
-                        {seg.text}
+                        {`↗ ${diff.label}`}
+                      </Button>,
+                      <Text key="stat">
+                        {diff.added > 0 && (
+                          <Text
+                            key="added"
+                            color="green"
+                          >{`+${diff.added}`}</Text>
+                        )}
+                        {diff.added > 0 && diff.removed > 0 && " "}
+                        {diff.removed > 0 && (
+                          <Text
+                            key="removed"
+                            color="red"
+                          >{`−${diff.removed}`}</Text>
+                        )}
+                        {diff.isNew && " (novo)"}
+                        {diff.isDeleted && " (removido)"}
+                        {diff.isBinary && "(binário)"}
+                        {diff.error && (
+                          <Text key="error" dimColor>
+                            {diff.error}
+                          </Text>
+                        )}
                       </Text>
-                    ))}
-                  </Text>
+                    ]
+                  )}
                 </Box>
               ))
             ) : (

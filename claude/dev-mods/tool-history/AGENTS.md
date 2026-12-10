@@ -74,18 +74,17 @@
 - Plus the session directory's repo changes (`git diff HEAD --name-only`)
   and untracked unignored files (`git ls-files --others --exclude-standard`),
   so Bash edits show too. Deduped, capped at 50 files (`MAX_DIFF_FILES`).
-- Runs through difftastic when `difft --version` exits 0 (`--ext-diff`),
-  else plain `git diff --no-ext-diff`. Untracked or out-of-repo files diff
-  against `/dev/null` (`--no-index`). An untracked file that no longer
-  exists shows a red `<path> --- Removed` line (git has no old content).
-- The mod sets its own `GIT_EXTERNAL_DIFF` (`difft --display inline --color
-  always --width <pane columns>`): one in the person's env (e.g. `--color
-  never`) beats `DFT_COLOR` and `diff.external`.
-- Color on (`--color always`): `parseAnsi` turns SGR escapes into nested
-  `<Text color bold dimColor>` runs and drops every other escape/control byte.
-  Raw ANSI must never reach the pane (it renders empty). Capped at 50000 chars.
-- Each file's diff sits under a `↗ VS Code` Button (key `vscode-<path>`):
-  `openDiffInVscode` writes `git show HEAD:<path>` to
+- No diff text in the pane: each file is one row, a `↗ <path>` Button
+  (key `vscode-<path>`, path relative to the session repo root, absolute
+  outside it) plus `git diff --numstat` counts: `+N` green, `−M` red, zero
+  sides omitted. Untracked = `(novo)`, tracked but gone = `(removido)`,
+  numstat `-` = `(binário)`. Files with no changes are hidden.
+- Untracked or out-of-repo files count against `/dev/null` (`--no-index`).
+  An untracked file that no longer exists shows a red `<path> --- Removed`
+  line with no Button (git has no old content).
+- Why no diff text: difft output in the pane was slow and hit the ~100k-char
+  `ui.render` limit; VS Code shows the diff better.
+- The Button runs `openDiffInVscode`: writes `git show HEAD:<path>` to
   `/tmp/tool-history/HEAD<path with / as _>` and runs `code --diff <that>
   <file>`. Untracked = empty left side; deleted = empty right side.
 - Git runs on every pane render while the tab is open (no cache).

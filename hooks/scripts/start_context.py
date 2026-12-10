@@ -386,6 +386,7 @@ INTERESTING_BINARIES = [
     "s5cmd",
     "dust",
     "duf",
+    "gcx",
 ]
 
 
