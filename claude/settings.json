@@ -1001,7 +1001,8 @@
     "egm@egm": true,
     "context-mode@context-mode": true,
     "gopls-lsp@claude-plugins-official": false,
-    "prismantis@prismantis": true
+    "prismantis@prismantis": true,
+    "image-view@claude-image-view": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
@@ -1045,6 +1046,12 @@
         "source": "github",
         "repo": "NahumLitvin/prismantis"
       }
+    },
+    "claude-image-view": {
+      "source": {
+        "source": "github",
+        "repo": "jarrodwatts/claude-image-view"
+      }
     }
   },
   "language": "Portuguese",
@@ -1061,6 +1068,13 @@
       "effortLevel": "high"
     }
   },
+  "pluginConfigs": {
+    "prismantis@prismantis": {
+      "options": {
+        "theme": "dracula"
+      }
+    }
+  },
   "plansDirectory": "./docs/plans/",
   "voice": {
     "enabled": true,
@@ -1073,12 +1087,5 @@
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
-  "voiceEnabled": true,
-  "pluginConfigs": {
-    "prismantis@prismantis": {
-      "options": {
-        "theme": "dracula"
-      }
-    }
-  }
+  "voiceEnabled": true
 }
