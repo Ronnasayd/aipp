@@ -104,7 +104,8 @@ def _git_text(project_root: str, spec: str) -> str:
         ["git", "show", spec],  # noqa: S607
         cwd=project_root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="ignore",
         check=False,
     )
     return result.stdout if result.returncode == 0 else ""

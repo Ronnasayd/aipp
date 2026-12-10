@@ -1,12 +1,15 @@
 """Regression suite for the markdown lost-reference check."""
 
-# pylint: disable=missing-param-doc,missing-return-doc,redefined-outer-name,protected-access
+# pylint: disable=missing-param-doc,missing-return-doc,redefined-outer-name
 # why: test names and docstrings state intent; pytest fixtures need no param docs
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import lint_changed
@@ -150,11 +153,14 @@ def test_planning_dirs_and_ignored_markdown_are_skipped(
     assert run_hook(_write(repo, "build/notes.md", lost)) is None
 
 
-def _lint(repo: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> dict:
+def _main(repo: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> tuple[int, dict]:
+    """Run lint_changed.main() in repo; return exit code and parsed failures."""
     monkeypatch.chdir(repo)
-    changed = lint_changed._changed_paths(str(repo), list(flags))
-    md = sorted(p for p in changed if p.endswith(".md"))
-    return lint_changed._md_failures(str(repo), md, list(flags))
+    monkeypatch.setattr(sys, "argv", ["lint_changed.py", *flags])
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    code = lint_changed.main()
+    return code, json.loads(out.getvalue() or "{}")
 
 
 def test_lint_changed_reports_only_refs_added_since_head(
@@ -164,19 +170,34 @@ def test_lint_changed_reports_only_refs_added_since_head(
     (repo / "README.md").write_text("[a](src/missing.py)\n")
     _git(repo, "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
-    assert not _lint(repo, monkeypatch)
+    assert _main(repo, monkeypatch) == (0, {})
     (repo / "README.md").write_text("[a](src/missing.py) [b](src/gone.py)\n")
-    output = _lint(repo, monkeypatch)["md_path_refs"]["output"]
+    code, failures = _main(repo, monkeypatch)
+    assert code == 1
+    output = failures["md_path_refs"]["output"]
     assert "`src/gone.py`: does not exist" in output
     assert "src/missing.py" not in output
 
 
-def test_lint_changed_staged_checks_the_staged_blob(
+def test_lint_changed_skips_ignore_globs(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """--staged judges what the commit records, not the worktree copy."""
-    (repo / "README.md").write_text("[b](src/gone.py)\n")
+    """--ignore drops matching markdown before the reference check."""
+    (repo / "notes").mkdir()
+    (repo / "notes" / "README.md").write_text("[b](src/gone.py)\n")
+    assert _main(repo, monkeypatch, "--ignore", "notes/**") == (0, {})
+
+
+@pytest.mark.parametrize(
+    "staged", [b"[b](src/gone.py)\n", b"caf\xe9 [b](src/gone.py)\n"]
+)
+def test_lint_changed_staged_checks_the_staged_blob(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, staged: bytes
+) -> None:
+    """--staged judges the staged blob, even when it is not valid UTF-8."""
+    (repo / "README.md").write_bytes(staged)
     _git(repo, "add", "README.md")
     (repo / "README.md").write_text("clean\n")
-    failures = _lint(repo, monkeypatch, "--staged")
+    code, failures = _main(repo, monkeypatch, "--staged")
+    assert code == 1
     assert "src/gone.py" in failures["md_path_refs"]["output"]
