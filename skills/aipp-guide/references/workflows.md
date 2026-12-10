@@ -26,17 +26,17 @@ The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-
 
 ### Full path: `/sd-planning` then `/sd-execute`
 
-1. `/sd-planning` first settles the review depth (`low`, `medium` or `high`). Then it runs `tlc-spec-driven`, writing `.specs/features/<tag>/` (`spec.md`, `design.md`, `tasks.md`). At `medium`, one independent sub-agent reviews `spec.md` before the user approves it and before the other docs are written. At `high`, three independent sub-agents do this review, one for each review focus.
-2. `spec-to-requirements-table` produces `requirements.md`. It runs isolated, so settle the output language first.
-3. An independent sub-agent audits the docs against the code with `sd-review-spec`. This step always runs. The depth sets how many times it re-checks the fixes.
+1. `/sd-planning` runs `tlc-spec-driven`, writing `.specs/features/<tag>/` (`spec.md`, `design.md`, `tasks.md`). One independent sub-agent reviews `spec.md` for completeness and comprehension before the user approves it and before the other docs are written. If the feature does not need a design and a task list, `/sd-planning` suggests the lean path first, because fewer documents make the review cheaper.
+2. The skill offers `spec-to-requirements-table`, which produces `requirements.md`. This step is optional. It runs isolated, so settle the output language first.
+3. `sd-review-spec` audits the docs against the code and the original request. This step always runs. A fresh sub-agent verifies the full set, you approve the fixes, and a second fresh sub-agent verifies the full set again. If a High finding is still open after the second round, the skill asks you what to do.
 4. The user may register the feature in Task Master with `sd-insert-taskmaster`, which gives it a tag.
 5. `/sd-execute` needs `spec.md` and a matching tag in `.taskmaster/tasks/tasks.json`. It runs the `tlc-spec-driven` Execute phase and syncs task status after each unit. Task Master mirrors progress and does not drive the order.
 
 ### Lean path: `/sd-lean-planning` then `/sd-lean-execute`
 
-1. `/sd-lean-planning` first settles the review depth (`low`, `medium` or `high`), the same as `/sd-planning`. Then it writes `plan.md` with `tlc-spec-lean`. At `medium` and `high`, independent sub-agents review `plan.md` from three review focuses. An independent sub-agent then audits the plan against the code, and the depth sets how many times it re-checks the fixes. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
+1. `/sd-lean-planning` writes `plan.md` with `tlc-spec-lean`. One independent sub-agent reviews `plan.md` for completeness and comprehension. Then `sd-review-spec` audits the plan against the code in two rounds, the same as on the full path. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
 2. After approval it writes `checks.md` and freezes it with `validate_checks.py`. It stops there and does not build.
-3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, always at depth `low`.
+3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, with no persona review.
 4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` (from the caveman plugin) to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` (from the ponytail plugin) and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
 
 `/sd-execute` needs the Task Master tag. If the feature was not registered, run `sd-insert-taskmaster` first. The lean path does not use Task Master.

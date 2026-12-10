@@ -926,15 +926,13 @@
       "CHECKLIST.md",
       "references/diagram.md",
       "references/docs-adr.md",
-      "references/spec-personas.md",
-      "references/verifier-pass.md"
+      "references/spec-personas.md"
     ]
   },
   "sd-review-spec": {
     "skill_md": "sd-review-spec/SKILL.md",
     "files": [
       "references/fix-by-file.md",
-      "references/taskmaster-sync.md",
       "references/verification-checklist.md",
       "references/verifier-loop.md"
     ]

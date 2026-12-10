@@ -1,16 +1,12 @@
 # sd-planning checklist
 
-Detail: [SKILL.md](SKILL.md) · step 3: [references/verifier-pass.md](references/verifier-pass.md)
+Detail: [SKILL.md](SKILL.md) · persona pass: [references/spec-personas.md](references/spec-personas.md)
 
-- [ ] 0. Depth (`depth=` arg or one `AskUserQuestion`), before step 1
+- [ ] No design + task breakdown needed → suggest `/sd-lean-planning` first
 - [ ] 1. `/tlc-spec-driven` → spec docs
-  - [ ] `medium`/`high`: `spec.md` passes `validate_spec.py` → opus personas (`medium`: 1 agent, 3 lenses; `high`: 3 agents) ([spec-personas.md](references/spec-personas.md)) → fixes + `validate_spec.py` again → then spec approval
-- [ ] 2. Language settled with user → `/spec-to-requirements-table <spec-dir> <language>`
-- [ ] 3. Fresh opus/high verifier, `/sd-review-spec` report-only, original request verbatim + spec dir only
-  - [ ] Fixes per `/sd-review-spec` steps 4-5, 6-7; skip its Step 5.5
-  - [ ] Re-verify only re-verified severities (`medium`: High; `high`: High, plus Medium and Inconsistency only while the round has a High; `low`: none), new scoped verifier + `review/settled.md`
-  - [ ] End: `medium` first clean round (zero High); `high` two clean rounds in a row, the second a full-scope confirmation round
-  - [ ] Limit 3 (`medium`) / 5 (`high`) rounds, round 1 included; limit with High, or churn → STOP before fixing → BLOCKED / TRIED / NEED, NEED = `AskUserQuestion` (accept / continue past limit / back to drafting)
+  - [ ] `spec.md` passes `validate_spec.py` → one opus persona agent (completeness + comprehension) → fixes + `validate_spec.py` again → then spec approval
+- [ ] 2. Offer `/spec-to-requirements-table` (optional; language first)
+- [ ] 3. `/sd-review-spec <spec-dir>` + original request verbatim: round 1 → fixes → round 2 → High left → BLOCKED / TRIED / NEED
 - [ ] 4. Ask: register in taskmaster? → `/sd-insert-taskmaster <tag>`
 - [ ] 5. ADR criteria met? → offer ADR
 - [ ] 6. Durable memory worth saving? → `ai-memory-durable-pages`
