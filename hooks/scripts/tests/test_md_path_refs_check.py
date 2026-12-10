@@ -1,16 +1,15 @@
-"""Regression suite for the markdown lost-reference hook."""
+"""Regression suite for the markdown lost-reference check."""
 
-# pylint: disable=missing-param-doc,missing-return-doc,redefined-outer-name
+# pylint: disable=missing-param-doc,missing-return-doc,redefined-outer-name,protected-access
 # why: test names and docstrings state intent; pytest fixtures need no param docs
 
 from __future__ import annotations
 
-import io
-import json
+import os
 import subprocess
-import sys
 from typing import TYPE_CHECKING
 
+import lint_changed
 import md_path_refs_check as hook
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
 
@@ -19,8 +18,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
 @pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def repo(tmp_path: Path) -> Path:
     """A git repo with a tracked file, an ignored dir and an excluded file."""
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
@@ -31,24 +34,22 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (root / ".gitignore").write_text("build/\n")
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     (root / ".git" / "info" / "exclude").write_text("notes.txt\n")
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
     return root
 
 
 @pytest.fixture
-def run_hook(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> Callable[[dict], dict | None]:
-    """Feed main() a tool_input payload; return the decision or None."""
+def run_hook(repo: Path) -> Callable[[dict], str | None]:
+    """Check a write as new text over old text; return the problems or None."""
 
-    def run(tool_input: dict) -> dict | None:
-        payload = {"tool_input": tool_input}
-        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-        with pytest.raises(SystemExit) as exit_info:
-            hook.main()
-        assert exit_info.value.code == 0
-        out = capsys.readouterr().out
-        return json.loads(out)["hookSpecificOutput"] if out else None
+    def run(tool_input: dict) -> str | None:
+        rel = os.path.relpath(tool_input["file_path"], repo)
+        old = tool_input.get("old_string", "")
+        if "content" in tool_input:
+            path = repo / rel
+            old = path.read_text() if path.is_file() else ""
+        new = tool_input.get("content", tool_input.get("new_string", ""))
+        problems = hook.lost_refs(repo, rel, new, old)
+        return "\n".join(problems) if problems else None
 
     return run
 
@@ -71,10 +72,8 @@ def test_missing_ignored_excluded_and_outside_refs_are_denied(
     outside.parent.mkdir()
     outside.write_text("")
     content = f"[a](src/missing.py) `build/out.js` [n](notes.txt) [o]({outside})"
-    decision = run_hook(_write(repo, "README.md", content))
-    assert decision is not None
-    assert decision["permissionDecision"] == "deny"
-    reason = decision["permissionDecisionReason"]
+    reason = run_hook(_write(repo, "README.md", content))
+    assert reason is not None
     assert "`src/missing.py`: does not exist" in reason
     assert "`build/out.js`: ignored by .gitignore:1 (build/)" in reason
     assert "`notes.txt`: ignored by .git/info/exclude:1 (notes.txt)" in reason
@@ -87,9 +86,9 @@ def test_outside_repo_is_denied_even_if_it_exists(
     """A file outside the repo is never pushed, so existing on disk is no excuse."""
     outside = repo.parent / "local.md"
     outside.write_text("")
-    decision = run_hook(_write(repo, "README.md", f"[l]({outside})"))
-    assert decision is not None
-    assert "outside the repository" in decision["permissionDecisionReason"]
+    reason = run_hook(_write(repo, "README.md", f"[l]({outside})"))
+    assert reason is not None
+    assert "outside the repository" in reason
 
 
 def test_outside_paths_that_are_not_files_pass(repo: Path, run_hook: Callable) -> None:
@@ -111,15 +110,15 @@ def test_non_paths_are_ignored(repo: Path, run_hook: Callable) -> None:
 
 
 def test_refs_inside_fenced_blocks_are_checked(repo: Path, run_hook: Callable) -> None:
-    """Write and Edit agree: a new ref in a fenced block is still a lost ref."""
+    """A new ref in a fenced block is still a lost ref."""
     content = "```\n[c](src/missing.py)\n```\n"
-    decision = run_hook(_write(repo, "README.md", content))
-    assert decision is not None
-    assert "`src/missing.py`: does not exist" in decision["permissionDecisionReason"]
+    reason = run_hook(_write(repo, "README.md", content))
+    assert reason is not None
+    assert "`src/missing.py`: does not exist" in reason
 
 
 def test_only_new_refs_are_checked_on_edit(repo: Path, run_hook: Callable) -> None:
-    """A lost reference already in old_string is debt and does not block."""
+    """A lost reference already in the base text is debt and does not block."""
     edit = {
         "file_path": str(repo / "README.md"),
         "old_string": "[a](src/missing.py)",
@@ -127,10 +126,10 @@ def test_only_new_refs_are_checked_on_edit(repo: Path, run_hook: Callable) -> No
     }
     assert run_hook(edit) is None
     edit["new_string"] = "[a](src/missing.py) [b](src/gone.py)"
-    decision = run_hook(edit)
-    assert decision is not None
-    assert "src/gone.py" in decision["permissionDecisionReason"]
-    assert "src/missing.py" not in decision["permissionDecisionReason"]
+    reason = run_hook(edit)
+    assert reason is not None
+    assert "src/gone.py" in reason
+    assert "src/missing.py" not in reason
 
 
 def test_overwrite_only_checks_refs_not_already_on_disk(
@@ -149,3 +148,35 @@ def test_planning_dirs_and_ignored_markdown_are_skipped(
     assert run_hook(_write(repo, ".specs/features/x/spec.md", lost)) is None
     assert run_hook(_write(repo, "docs/plans/p.md", lost)) is None
     assert run_hook(_write(repo, "build/notes.md", lost)) is None
+
+
+def _lint(repo: Path, monkeypatch: pytest.MonkeyPatch, *flags: str) -> dict:
+    monkeypatch.chdir(repo)
+    changed = lint_changed._changed_paths(str(repo), list(flags))
+    md = sorted(p for p in changed if p.endswith(".md"))
+    return lint_changed._md_failures(str(repo), md, list(flags))
+
+
+def test_lint_changed_reports_only_refs_added_since_head(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Debt committed at HEAD passes; a ref added in the worktree fails."""
+    (repo / "README.md").write_text("[a](src/missing.py)\n")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+    assert not _lint(repo, monkeypatch)
+    (repo / "README.md").write_text("[a](src/missing.py) [b](src/gone.py)\n")
+    output = _lint(repo, monkeypatch)["md_path_refs"]["output"]
+    assert "`src/gone.py`: does not exist" in output
+    assert "src/missing.py" not in output
+
+
+def test_lint_changed_staged_checks_the_staged_blob(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--staged judges what the commit records, not the worktree copy."""
+    (repo / "README.md").write_text("[b](src/gone.py)\n")
+    _git(repo, "add", "README.md")
+    (repo / "README.md").write_text("clean\n")
+    failures = _lint(repo, monkeypatch, "--staged")
+    assert "src/gone.py" in failures["md_path_refs"]["output"]
