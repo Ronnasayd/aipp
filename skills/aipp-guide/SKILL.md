@@ -1,9 +1,9 @@
 ---
 name: aipp-guide
-description: "Explain how to use the AIPP toolkit (this repo, also called aipp): installing it, linking it into a project, enabling skills and agents, choosing a workflow, understanding why a hook blocked something, and adding new skills, agents or hooks. Use when user says 'how do I use aipp', 'how does this toolkit work', 'how do I install aipp', 'enable a skill in this project', 'which workflow should I use', 'why did this hook block me', 'how do I add a skill to aipp', 'como usar o aipp', or 'como funciona este toolkit'. Do NOT use to pick the best skill for a specific task (use skill-advisor), to run a workflow itself, or for ai-memory, rag-rat, caveman or ponytail usage, which have their own skills."
+description: "Explain and troubleshoot the AIPP toolkit (aipp, this repo), checking every answer against its scripts, hooks and configs: install or update it, link it into a project with aipp --claude or another backend flag, enable, disable or list skills, agents and instructions, use its shell aliases, uninstall, diagnose a missing skill or broken setup, explain which hook, lefthook gate or harness rule blocked a commit, push, prompt or tool call, pick a planning workflow, and add skills, agents, hooks or instructions to the toolkit. Replies with the exact command and what it changes, never runs install, clean or reset on its own, and offers to open a GitHub issue when docs and code disagree. Use when user says 'how do I use aipp', 'how do I install aipp', 'why is this skill missing', 'why did this hook block me', 'which workflow should I use', 'how do I add a skill to aipp'."
 metadata:
   author: Ronnasayd Machado - github.com/Ronnasayd
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # AIPP Guide
@@ -15,13 +15,15 @@ AIPP is a catalog of skills, agents, commands, instructions and hooks that gets 
 1. Match the request to one row below and read only that reference.
 2. Before stating a command, flag or default as fact, confirm it in the source listed in the reference. The code is the truth: when a reference disagrees with the code, follow the code, tell the user the reference is stale, and report it (see Reporting errors).
 3. Answer with the exact command and what it changes. Say so first when it changes files outside the project or the repo.
-4. Answer only. Do not run install, clean or uninstall commands unless the user asks for that.
+4. Answer only. Do not run install, clean, uninstall or reset (`ras`) commands unless the user asks for that.
 
-| The user wants to                                                                                 | Read                                               |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Install, link a project, enable or disable items, use aliases, uninstall, fix a missing skill     | [references/setup.md](references/setup.md)         |
-| Choose a workflow, know which agent or command to use, understand a blocked commit or tool call   | [references/workflows.md](references/workflows.md) |
-| Add or change a skill, agent, instruction, hook or external tool, regenerate indexes, commit here | [references/extend.md](references/extend.md)       |
+| The user wants to                                                                                                                                       | Read                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Install, update the toolkit, link a project, enable, disable or list items, use aliases, uninstall, fix a missing skill, check health (`aipp --doctor`) | [references/setup.md](references/setup.md)                                                                                 |
+| Know what each backend flag (`--claude`, `--codex`, `--copilot`, `--gemini`, ...) links                                                                 | `install.sh` and `scripts/<backend>.install.sh`; Claude is detailed in [references/setup.md](references/setup.md)          |
+| Configure MCP servers for a project                                                                                                                     | The `.mcp.json` item in [references/setup.md](references/setup.md), then `claude/.mcp.json`, the source it links or merges |
+| Choose a workflow, know which agent or command to use, understand a blocked commit or tool call                                                         | [references/workflows.md](references/workflows.md)                                                                         |
+| Add or change a skill, agent, instruction, hook or external tool, regenerate indexes, commit here                                                       | [references/extend.md](references/extend.md)                                                                               |
 
 ## Finding the toolkit
 
@@ -29,7 +31,7 @@ Paths in the references are relative to the toolkit root, which is `$AI_PROJECT_
 
 ## Reporting errors
 
-When you find an error in the toolkit (a reference that disagrees with the code, a documented command or flag that fails, a broken script, hook or installer step), open an issue in the toolkit repository:
+When you find an error in the toolkit (a reference that disagrees with the code, a documented command or flag that fails, a broken script, hook or installer step), tell the user what is wrong and offer to open an issue. Opening one publishes it, so do it only after the user agrees:
 
 1. Search first to avoid duplicates: `gh issue list --repo Ronnasayd/aipp --state open --search "<keywords>"`. If one exists, add a comment with the new evidence instead.
 2. Create it: `gh issue create --repo Ronnasayd/aipp --title "<area>: <short symptom>" --body "<body>"`.
@@ -51,15 +53,15 @@ When you find an error in the toolkit (a reference that disagrees with the code,
 | How to write a hook script                       | `author-claude-hook`                                                     |
 | How ai-memory, rag-rat, caveman or ponytail work | Their own skills (`ai-memory-*`, `rag-rat:*`, `caveman:*`, `ponytail:*`) |
 
-The first four are disabled by default. If one is not available locally, fetch it with the skill-loader MCP tool `get_remote_skill(name)`, or enable it (see `references/setup.md`).
+The first four are toolkit skills disabled by default, so they are usually not available locally: fetch them with the skill-loader MCP tool `get_remote_skill(name)` and follow them inline, or enable them (see `references/setup.md`). The last row is not part of this repo: the ai-memory skills come from `ai-memory install-skills`, and rag-rat, caveman and ponytail are Claude Code plugins installed by the bootstrap.
 
 ## Examples
 
-User says: "Instalei o aipp mas a skill sd-planning não aparece neste projeto."
+User says: "I installed aipp but the sd-planning skill does not show up in this project."
 Actions: read `references/setup.md`, go to Troubleshooting, check the project's entry with `ats`.
 Result: the cause and the exact command that fixes it.
 
-User says: "Quero planejar uma feature, qual fluxo uso?"
+User says: "I want to plan a feature, which workflow should I use?"
 Actions: read `references/workflows.md`, compare the full and lean paths for the size of the change.
 Result: one recommended slash command, and the command that follows it.
 

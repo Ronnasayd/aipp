@@ -1007,16 +1007,19 @@ skills:
     ai-memory rules from this repo".
 - name:
   - aipp-guide
-  description: 'Explain how to use the AIPP toolkit (this repo, also called aipp):
-    installing it, linking it into a project, enabling skills and agents, choosing
-    a workflow, understanding why a hook blocked something, and adding new skills,
-    agents or hooks. Use when user says ''how do I use aipp'', ''how does this toolkit
-    work'', ''how do I install aipp'', ''enable a skill in this project'', ''which
-    workflow should I use'', ''why did this hook block me'', ''how do I add a skill
-    to aipp'', ''como usar o aipp'', or ''como funciona este toolkit''. Do NOT use
-    to pick the best skill for a specific task (use skill-advisor), to run a workflow
-    itself, or for ai-memory, rag-rat, caveman or ponytail usage, which have their
-    own skills.'
+  description: 'Explain and troubleshoot the AIPP toolkit (aipp, this repo), checking
+    every answer against its scripts, hooks and configs: install or update it, link
+    it into a project with aipp --claude or another backend flag, enable, disable
+    or list skills, agents and instructions, use its shell aliases, uninstall, diagnose
+    a missing skill or broken setup, explain which hook, lefthook gate or harness
+    rule blocked a commit, push, prompt or tool call, pick a planning workflow, and
+    add skills, agents, hooks or instructions to the toolkit. Replies with the exact
+    command and what it changes, never runs install, clean or reset on its own, and
+    offers to open a GitHub issue when docs and code disagree. Use when user says
+    ''how do I use aipp'', ''how do I install aipp'', ''why is this skill missing'',
+    ''why did this hook block me'', ''which workflow should I use'', ''how do I add
+    a skill to aipp''. Do NOT use to pick the best skill for a task (use skill-advisor),
+    to run a workflow, or for ai-memory, rag-rat, caveman or ponytail usage.'
 - name:
   - mcp-manager-instructions
   description: Provide practical guidance for discovering available MCP tools, understanding

@@ -6,7 +6,7 @@ This file lists the default-enabled workflows. For anything else, use `skills-di
 
 ## Choose a workflow
 
-The `sd-*` planning and execution skills set `disable-model-invocation: true`, so an agent cannot start them on its own: the user types the slash command.
+The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-planning`, `sd-lean-execute`, `sd-grilling`, `sd-judge`) set `disable-model-invocation: true`, so an agent cannot start them on its own: the user types the slash command.
 
 | Situation                                                     | Run                                          |
 | ------------------------------------------------------------- | -------------------------------------------- |
@@ -16,7 +16,7 @@ The `sd-*` planning and execution skills set `disable-model-invocation: true`, s
 | Feature that needs a spec, a design and a task list           | `/sd-planning`, then `/sd-execute`           |
 | Feature that needs one plan and proof-backed checks, no tasks | `/sd-lean-planning`, then `/sd-lean-execute` |
 | See which files a change touches before starting              | `context-map`                                |
-| Audit an existing spec against the code                       | `sd-review-spec`                             |
+| Audit an existing spec against the code and fix the docs      | `sd-review-spec`                             |
 | Compare technical options                                     | `technical-decision-helper`                  |
 | Break down a large problem                                    | `dynamic-programming-analysis`               |
 | Review a PR                                                   | `the-judge`                                  |
@@ -37,13 +37,13 @@ The `sd-*` planning and execution skills set `disable-model-invocation: true`, s
 1. `/sd-lean-planning` first settles the review depth (`low`, `medium` or `high`), the same as `/sd-planning`. Then it writes `plan.md` with `tlc-spec-lean`. At `medium` and `high`, independent sub-agents review `plan.md` from three review focuses. An independent sub-agent then audits the plan against the code, and the depth sets how many times it re-checks the fixes. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
 2. After approval it writes `checks.md` and freezes it with `validate_checks.py`. It stops there and does not build.
 3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, always at depth `low`.
-4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
+4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` (from the caveman plugin) to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` (from the ponytail plugin) and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
 
 `/sd-execute` needs the Task Master tag. If the feature was not registered, run `sd-insert-taskmaster` first. The lean path does not use Task Master.
 
 ## Agents
 
-Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-specialist`, `qa-specialist`, `explorer-specialist`. Their definitions are in `agents/`; retired persona agents live in `legacy/agents/`. Choose by role: planner to research and design before coding (read-only), developer to implement, reviewer for independent read-only review (code, coverage, security, specs), QA for end-to-end checks and release sign-off, explorer for cheap read-only codebase search and mapping. Domain knowledge lives in skills, not agents. To gather requirements through questions, use the `grilling` skill.
+Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-specialist`, `qa-specialist`, `explorer-specialist`. Their definitions are in `agents/`; retired persona agents live in `legacy/agents/`. Choose by role: planner to research and design before coding (read-only), developer to implement, reviewer for independent read-only review (code, coverage, security, specs), QA for end-to-end checks and release sign-off, explorer for cheap read-only codebase search and mapping. Domain knowledge lives in skills, not agents. To gather requirements through questions, use the `grilling` skill (`mattpocock:productivity:grilling`); `/sd-grilling` is the separate slash-command workflow above.
 
 ## Commands
 
@@ -53,26 +53,34 @@ Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-spec
 | `/create-commit.prompt` | Create a commit from the current changes                            |
 | `/create-pr.prompt`     | Open a PR from the current branch with a generated description      |
 | `/readonly`             | Toggle readonly mode, which blocks edits and write-capable commands |
-| `/save-session-memory`  | Evaluate the session and save what is worth keeping                 |
 | `/step-by-step.prompt`  | Write up how a result was reached, reusable as a skill later        |
-| `/verify-hook`          | Verify a hook script works end to end                               |
+
+The full list is the `commands/` directory. `/save-session-memory` and `/verify-hook` are retired and live only in `legacy/commands/`.
+
+`/readonly` works two ways: while its marker file exists, an inline PreToolUse hook in `claude/settings.json` blocks Write, Edit, MultiEdit and NotebookEdit; and the command writes a Bash deny list into the project's local Claude settings. See `commands/readonly.md`.
 
 ## What blocks you and why
 
 Each layer is separate, so check the right one. A branch protection denial, for example, comes from a Claude Code hook and does not appear in the lefthook config or in GitHub's branch protection.
 
-| Symptom                                                               | Layer                                        | What to do                                                                                                                                          |
-| --------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Commit or mutation denied on `main`, `master`, `develop` or `homolog` | `protect_branches.py` (PreToolUse)           | Create the branch in a separate command first. The check reads the current branch before a chained `git switch -c ... && git commit` runs           |
-| Read or write of a sensitive path denied                              | `protect_files.py` (PreToolUse)              | Do not work around it. The project's `PROTECT_FILES_EXTRA_ALLOWED` in `.claude/settings.local.json` holds any extra allowed paths                   |
-| Dev server command denied                                             | `dev_server_tmux_check.py` (PreToolUse)      | Run it inside tmux or screen                                                                                                                        |
-| Asked to confirm Portuguese markdown                                  | `md_language_check.py` (PreToolUse)          | Files under `docs/` and `.specs/` are expected in English                                                                                           |
-| Markdown write denied for lost references                             | `md_path_refs_check.py` (PreToolUse)         | Cite only files that are pushed: they must exist inside the repo and not be git-ignored                                                             |
-| Turn cannot end, lint or tests fail                                   | tlc harness grind gate                       | Fix the failure. `AIPP_SKIP_LINT=1` or `AIPP_SKIP_TESTS=1` at Claude launch skips it                                                                |
-| Told to use `AskUserQuestion`                                         | `question_tool_enforcer.py` (Stop)           | Ask through the question tool                                                                                                                       |
-| Commit rejected at pre-commit                                         | lefthook: format, lint, test, comment policy | Run `uv run hooks/scripts/lint_changed.py --staged` to reproduce it. Added comments need a `why:`, `hazard:` or `invariant:` prefix                 |
-| Commit message rejected                                               | lefthook `commit-msg`                        | Use Conventional Commits, English only, no emoji, no mention of AI tools. Very short subjects can fail language detection, so write a full sentence |
-| Push rejected                                                         | lefthook `pre-push`: jest, typecheck         | Fix the failures                                                                                                                                    |
+| Symptom                                                                                                             | Layer                                             | What to do                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Commit, push, reset, merge, rebase, cherry-pick or branch delete denied on `main`, `master`, `develop` or `homolog` | `protect_branches.py` (PreToolUse, Claude only)   | Create the branch in a separate command first. The check reads the current branch before a chained `git switch -c ... && git commit` runs. `PROTECTED_BRANCHES` (comma-separated) overrides the list |
+| Prompt blocked for carrying a credential                                                                            | `secret_guard.py` (UserPromptSubmit)              | Remove the secret from the prompt; reference it by env var or file instead                                                                                                                           |
+| Bash command denied or asked for approval                                                                           | `smart_approve.py` (PreToolUse)                   | Each sub-command of a chain is checked against the allow and deny lists in `$CLAUDE_CONFIG_DIR/settings.json`                                                                                        |
+| New `.md` file denied                                                                                               | `md_location_check.py` (PreToolUse)               | Create markdown only under the documentation dirs it allows (for example `docs/`, `skills/`, `agents/`, `commands/`); overwriting existing files is allowed                                          |
+| Read or write of a sensitive path denied                                                                            | `protect_files.py` (PreToolUse)                   | Do not work around it. The project's `PROTECT_FILES_EXTRA_ALLOWED` in `.claude/settings.local.json` holds any extra allowed paths                                                                    |
+| Dev server command denied                                                                                           | `dev_server_tmux_check.py` (PreToolUse)           | Run it inside tmux or screen                                                                                                                                                                         |
+| Asked to confirm Portuguese markdown                                                                                | `md_language_check.py` (PreToolUse)               | Files under `docs/` and `.specs/` are expected in English                                                                                                                                            |
+| Markdown write denied for lost references                                                                           | `md_path_refs_check.py` (PreToolUse)              | Cite only files that are pushed: they must exist inside the repo and not be git-ignored. Only references the write adds are checked; `.specs/`, `docs/plans/` and git-ignored markdown are skipped   |
+| Turn cannot end, lint or tests fail                                                                                 | tlc harness grind gate                            | Fix the failure. `AIPP_SKIP_LINT=1` or `AIPP_SKIP_TESTS=1` at Claude launch skips it                                                                                                                 |
+| Subagent cannot stop                                                                                                | `subagent_response_format_gate.py` (SubagentStop) | The final message needs a `status:` field, plus `reason:` when status is not `success` (template: `hooks/markdown/SUBAGENT-RESPONSE-TEMPLATE.md`)                                                    |
+| Reminded to use `AskUserQuestion` (does not block)                                                                  | `question_tool_enforcer.py` (Stop)                | Ask through the question tool                                                                                                                                                                        |
+| Commit rejected at pre-commit                                                                                       | lefthook: format, lint, test, comment policy      | Run `uv run hooks/scripts/lint_changed.py --staged` to reproduce it. Added comments need a `why:`, `hazard:` or `invariant:` prefix                                                                  |
+| Commit message rejected                                                                                             | lefthook `commit-msg`                             | Use Conventional Commits, English only, no emoji, no mention of AI tools. Language detection fails open on messages too short to classify                                                            |
+| Push rejected                                                                                                       | lefthook `pre-push`: jest, typecheck              | Fix the failures. Both are no-ops outside Node projects. `pre-push` also pushes pending version tags                                                                                                 |
+
+After each commit, lefthook `post-commit` bumps the semantic version tag (only in repos that already have a `v*` tag, see `tagi`) and runs rag-rat maintenance in the background.
 
 `LEFTHOOK=0` and `git commit --no-verify` bypass git hooks. Mention them only if the user asks how, and never use them on your own initiative.
 
