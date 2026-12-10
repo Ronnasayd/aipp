@@ -77,7 +77,7 @@ uv run lefthook/scripts/comment_policy_check.py
 uv run hooks/scripts/lint_changed.py --staged
 ```
 
-New `.md` files in this repo also pass the markdown hooks (`md_location_check.py`, `md_path_refs_check.py`, `md_language_check.py`): `skills/` and `agents/` are allowed locations, and every path a markdown file cites must exist and be tracked.
+New `.md` files in this repo also pass the markdown hooks (`md_location_check.py`, `md_language_check.py`) and, through `lint_changed.py`, `md_path_refs_check.py`: `skills/` and `agents/` are allowed locations, and every path a markdown file cites must exist and be tracked.
 
 ## Commit
 

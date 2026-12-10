@@ -11,10 +11,12 @@ from fnmatch import fnmatch
 import os
 from pathlib import Path
 import shlex
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from golang_lint import maybe_run_golang_lint
+from md_path_refs_check import lost_refs
 from php_lint import maybe_run_php_lint
 from python_lint import maybe_run_python_lint
 from shell_lint import maybe_run_shell_lint
@@ -55,8 +57,10 @@ def _porcelain_paths(project_root: str) -> set[str]:
     for line in result["output"].splitlines():
         if len(line) < 4:
             continue
-        # porcelain format: "XY path" (renames use "XY old -> new")
-        entry = line[3:]
+        # invariant: porcelain lines are "XY path" (renames "XY old -> new").
+        # hazard: run_command_cwd strips output, so a first line " M path"
+        # arrives as "M path" with no separator at index 2.
+        entry = line[3:] if line[2] == " " else line[2:]
         if " -> " in entry:
             entry = entry.split(" -> ", 1)[1]
         paths.add(entry.strip('"'))
@@ -92,6 +96,59 @@ def _session_paths(project_root: str) -> set[str] | None:
     )
     lines = diff["output"].splitlines() + untracked["output"].splitlines()
     return {line.strip() for line in lines if line.strip()}
+
+
+def _git_text(project_root: str, spec: str) -> str:
+    """Blob text for a `git show` spec (`REV:./path`), empty when absent."""
+    result = subprocess.run(  # noqa: S603 - git subcommand, spec is an argument
+        ["git", "show", spec],  # noqa: S607
+        cwd=project_root,
+        capture_output=True,
+        encoding="utf-8",
+        errors="ignore",
+        check=False,
+    )
+    return result.stdout if result.returncode == 0 else ""
+
+
+def _md_failures(project_root: str, files: list[str], argv: list[str]) -> dict:
+    """Lost references each changed markdown adds over its base revision.
+
+    Base is the turn-base SHA for `--session`, else HEAD. With `--staged` the
+    staged blob is checked, since that is what the commit records.
+
+    Args:
+        project_root: Directory the changed paths are relative to.
+        files: Changed `.md` paths relative to `project_root`.
+        argv: CLI args carrying the selection flag.
+
+    Returns:
+        dict: `{"md_path_refs": result}` when any markdown fails, else empty.
+    """
+    base = "HEAD"
+    if "--session" in argv:
+        session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        base = get_turn_base_sha(project_root, session_id) or "HEAD"
+    root = Path(project_root)
+    problems = []
+    for rel_path in files:
+        if "--staged" in argv:
+            text = _git_text(project_root, f":./{rel_path}")
+        elif (root / rel_path).is_file():
+            text = (root / rel_path).read_text(errors="ignore")
+        else:
+            continue
+        lost = lost_refs(
+            root, rel_path, text, _git_text(project_root, f"{base}:./{rel_path}")
+        )
+        if lost:
+            problems.append(f"{rel_path} references files that are not pushed:")
+            problems.extend(lost)
+    if not problems:
+        return {}
+    return {
+        "md_path_refs": {"success": False, "output": "\n".join(problems), "error": ""}
+    }
 
 
 def _changed_paths(project_root: str, argv: list[str]) -> set[str]:
@@ -207,6 +264,10 @@ def main() -> int:
         if Path(p).suffix in _LINT_DISPATCH and not _is_ignored(p, ignore)
     )
     failures = _lint_failures(root, files)
+    md_files = sorted(
+        p for p in changed if p.endswith(".md") and not _is_ignored(p, ignore)
+    )
+    failures.update(_md_failures(root, md_files, sys.argv[1:]))
     if failures:
         print(minify_json(failures))  # noqa: T201 - CLI output
         return 1
