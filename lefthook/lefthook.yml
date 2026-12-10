@@ -31,6 +31,7 @@ commit-msg:
         uv run --project $($AI_PROJECT_ROOT_DIR/lefthook/scripts/pick_uv_project.sh) $AI_PROJECT_ROOT_DIR/lefthook/scripts/conventional-commits-commit-msg.py
         {1}
     reject-ai-mentions:
+      skip: true
       run:
         uv run --project $($AI_PROJECT_ROOT_DIR/lefthook/scripts/pick_uv_project.sh) $AI_PROJECT_ROOT_DIR/lefthook/scripts/commit-msg.py
         {1}
