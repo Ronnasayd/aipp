@@ -1005,7 +1005,8 @@
     "router@alexei-led-claude-router": false,
     "egm@egm": true,
     "context-mode@context-mode": true,
-    "gopls-lsp@claude-plugins-official": false
+    "gopls-lsp@claude-plugins-official": false,
+    "prismantis@prismantis": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
@@ -1043,8 +1044,15 @@
         "source": "github",
         "repo": "mksglu/context-mode"
       }
+    },
+    "prismantis": {
+      "source": {
+        "source": "github",
+        "repo": "NahumLitvin/prismantis"
+      }
     }
   },
+  "language": "Portuguese",
   "alwaysThinkingEnabled": false,
   "effortLevel": "medium",
   "modelSettings": {
@@ -1071,5 +1079,11 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "voiceEnabled": true,
-  "language": "Portuguese"
+  "pluginConfigs": {
+    "prismantis@prismantis": {
+      "options": {
+        "theme": "dracula"
+      }
+    }
+  }
 }
