@@ -1738,7 +1738,8 @@ def _closes_quote(text: str, quote: str) -> bool:
     """
     if quote == "'":
         return "'" in text
-    return re.search(r'(?<!\\)"', text) is not None
+    # why: consume escape pairs so `\\"` (escaped backslash) still closes
+    return re.match(r'(?:[^"\\]|\\.)*"', text) is not None
 
 
 def env_key_summary(path: str) -> str:
@@ -1764,10 +1765,12 @@ def env_key_summary(path: str) -> str:
             m = ENV_KEY_LINE_RE.match(line)
             if not m:
                 continue
-            name, value = m.group(1), m.group(2).strip()
+            name, raw = m.group(1), m.group(2)
+            value = raw.strip()
             if value[:1] in ("'", '"') and not _closes_quote(value[1:], value[0]):
                 open_quote = value[0]
-            empty = value in ("", "''", '""') or value.startswith("#")
+            # why: dotenv treats `#` as a comment only after whitespace; `A=#x` is set
+            empty = value in ("", "''", '""') or re.match(r"\s+#", raw) is not None
             keys.append(f"{name} ({'empty' if empty else 'set'})")
     return ", ".join(keys)
 

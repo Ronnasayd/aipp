@@ -301,3 +301,14 @@ def test_env_key_extraction_failure_still_denies(sandbox, kind: str) -> None:
     assert code == 2
     assert deny is not None
     assert "keys" not in deny["reason"]
+
+
+def test_env_key_summary_edge_values(tmp_path: Path) -> None:
+    """`#` without a leading space is a value; an escaped backslash closes a quote."""
+    import protect_files  # pylint: disable=import-outside-toplevel
+
+    env_file = tmp_path / ".env"
+    env_file.write_text('COLOR=#fff\nDIR="C:\\\\tools\\\\"\nLATER=1\nC= # note\n')
+    assert protect_files.env_key_summary(str(env_file)) == (
+        "COLOR (set), DIR (set), LATER (set), C (empty)"
+    )
