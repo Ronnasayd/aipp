@@ -1718,7 +1718,10 @@ def extract_file_targets(command: str) -> list[tuple[str, str]]:
             if any(kw in word for kw in PROTECTED_KEYWORDS)
         )
 
-    return [(expand_env_vars(t), mode) for t, mode in targets]
+    # why: a leading ~ is the home dir; unexpanded it resolves to <cwd>/~ and
+    # passes as in-project. shlex already dropped quotes, so a quoted '~/x'
+    # expands too: stricter than the shell, fails closed.
+    return [(os.path.expanduser(expand_env_vars(t)), mode) for t, mode in targets]
 
 
 ENV_KEY_LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")

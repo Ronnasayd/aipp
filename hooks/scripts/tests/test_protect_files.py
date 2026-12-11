@@ -111,6 +111,10 @@ ALLOWED_COMMANDS = [
     "cat LOGS/hooks.log",
     "tail -n 5 LOGS/hooks.log",
     "grep x LOGS/hooks.log",
+    # why: a leading ~ is HOME (the sandbox base), so the ":r" entry applies
+    "cat ~/.cache/claude/logs/hooks.log",
+    # why: a ~ that is not the first character stays literal, inside the project
+    "cat ./~/x",
     # why: a cd earlier in the command shifts the base for relative paths
     "cd sub/dir && cat ../../README.md",
     "cd sub/dir; sed -n 1p ../../README.md",
@@ -161,6 +165,11 @@ DENIED_COMMANDS = [
     # why: the hook log dir is read-only; the old config-dir log entry is gone
     "echo x > LOGS/hooks.log",
     "cat CFG/logs/hooks.log",
+    # why: a leading ~ is checked as HOME, not as <cwd>/~ inside the project
+    "echo x > ~/.cache/claude/logs/hooks.log",
+    "cat ~/outside/secret.txt",
+    "cat '~/outside/secret.txt'",
+    'cat "~/outside/secret.txt"',
     "cat escape/secret.txt",
     "cd sub && cat ../../outside/secret.txt",
     "cd BASE/outside && cat secret.txt",
