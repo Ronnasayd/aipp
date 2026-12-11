@@ -1,6 +1,8 @@
+# shellcheck shell=bash
 ## CLAUDE CLEAN
 DEFAULT_FOLDER=".claude"
 source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_clean-links.sh"
 
 echo "Cleaning claude symlinks..."
 
@@ -17,26 +19,11 @@ if [ -L "$LOCAL/$DEFAULT_FOLDER/settings.local.json" ]; then
   rm "$LOCAL/$DEFAULT_FOLDER/settings.local.json"
 fi
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/skills" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/skills/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/skills" "$SOURCE/skills/"
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/commands" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/commands/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/commands" "$SOURCE/commands/"
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/hooks" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/hooks/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/hooks" "$SOURCE/hooks/"
 ########################################################################################
 if command -v lefthook &>/dev/null; then
   (cd "$LOCAL" && lefthook uninstall) 2>/dev/null
@@ -45,19 +32,23 @@ if [ -L "$LOCAL/lefthook.yml" ]; then
   rm "$LOCAL/lefthook.yml"
 fi
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/agents" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/agents/"* ]]; then
-        rm "$link"
-    fi
-done
+git_unexclude \
+    "lefthook.yml" \
+    "$DEFAULT_FOLDER/skills/*" \
+    "$DEFAULT_FOLDER/commands/*" \
+    "$DEFAULT_FOLDER/agents/*" \
+    "$DEFAULT_FOLDER/hooks/*" \
+    "$DEFAULT_FOLDER/context-refs.json" \
+    "$DEFAULT_FOLDER/readonly" \
+    "skills.db" \
+    "skills.db.sha256" \
+    ".mcp.json" \
+    ".serena/*" \
+    ".tlc/"
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/instructions" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/instructions/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/agents" "$SOURCE/agents/"
+########################################################################################
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/instructions" "$SOURCE/instructions/"
 ########################################################################################
 if [ -L "$HOME/.config/Code/User/mcp.json" ]; then
   rm "$HOME/.config/Code/User/mcp.json"

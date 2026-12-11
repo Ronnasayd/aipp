@@ -282,6 +282,8 @@ fi
 # Execute clean scripts if clean mode is active
 if [ "$CLEAN_MODE" = true ]; then
   rm -rf "$LOCAL/skills-lock.json"
+  # why: several installs exclude these (claude+codex, gemini+antigravity); a single-backend clean must not expose another backend's files.
+  git_unexclude ".agents/skills/*" "skills-lock.json" ".ai-memory.toml" ".claude/instructions/*" "GEMINI.md"
   for backend in "${BACKENDS[@]}"; do
     run_clean "$backend"
   done

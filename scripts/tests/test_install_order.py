@@ -19,8 +19,8 @@ def _fake_source(tmp_path: Path) -> Path:
     """Copy install.sh and the real settings CLI; stub the claude backend."""
     source = tmp_path / "aipp"
     (source / "scripts").mkdir(parents=True, exist_ok=True)
-    (source / "claude").mkdir()
-    (source / "hooks/scripts").mkdir(parents=True)
+    (source / "claude").mkdir(exist_ok=True)
+    (source / "hooks/scripts").mkdir(parents=True, exist_ok=True)
     shutil.copy(REPO / "install.sh", source / "install.sh")
     for name in ("_git-exclude.sh", "aipp_settings.py"):
         shutil.copy(REPO / "scripts" / name, source / "scripts" / name)
@@ -42,7 +42,9 @@ def _run_first_install(tmp_path: Path, *args: str) -> subprocess.CompletedProces
     home, bindir, project = tmp_path / "home", tmp_path / "bin", tmp_path / "proj"
     for d in (home / ".local/bin", bindir, project):
         d.mkdir(parents=True, exist_ok=True)
-    (home / ".local/bin/aipp").symlink_to(source / "install.sh")
+    link = home / ".local/bin/aipp"
+    if not link.is_symlink():
+        link.symlink_to(source / "install.sh")
     # why: strip uv's flags and run the script with this interpreter (has pyyaml)
     _write_exec(
         bindir / "uv",
@@ -99,6 +101,18 @@ def test_ai_memory_marker_git_excluded(tmp_path: Path) -> None:
     _run_first_install(tmp_path)
     exclude = (project / ".git/info/exclude").read_text(encoding="utf-8")
     assert ".ai-memory.toml" in exclude.splitlines()
+
+
+def test_clean_unexcludes_shared_entries(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    project.mkdir()
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    exclude = project / ".git/info/exclude"
+    before = exclude.read_text(encoding="utf-8")
+    _run_first_install(tmp_path)
+    assert exclude.read_text(encoding="utf-8") != before
+    _run_first_install(tmp_path, "--clean", "--claude")
+    assert exclude.read_text(encoding="utf-8") == before
 
 
 def test_claude_install_starts_wiki_sync(tmp_path: Path) -> None:
