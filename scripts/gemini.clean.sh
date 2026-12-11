@@ -1,5 +1,8 @@
+# shellcheck shell=bash
 ## GEMINI CLEAN
 DEFAULT_FOLDER=".gemini"
+source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_clean-links.sh"
 
 echo "Cleaning gemini symlinks..."
 
@@ -24,18 +27,10 @@ if [ -L "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json" ]; then
   rm "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json"
 fi
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/skills" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/skills/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/skills" "$SOURCE/skills/"
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/agents" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/agents/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/agents" "$SOURCE/agents/"
+########################################################################################
+git_unexclude ".agents/skills/*" "skills-lock.json" "GEMINI.md" "$DEFAULT_FOLDER/"
 ########################################################################################
 echo "Gemini symlinks cleaned."

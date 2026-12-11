@@ -282,6 +282,7 @@ fi
 # Execute clean scripts if clean mode is active
 if [ "$CLEAN_MODE" = true ]; then
   rm -rf "$LOCAL/skills-lock.json"
+  git_unexclude ".agents/skills/*" "skills-lock.json" ".ai-memory.toml"
   for backend in "${BACKENDS[@]}"; do
     run_clean "$backend"
   done

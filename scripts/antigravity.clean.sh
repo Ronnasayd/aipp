@@ -1,5 +1,8 @@
+# shellcheck shell=bash
 ## ANTIGRAVITY CLEAN
 DEFAULT_FOLDER=".agents"
+source "$(dirname "${BASH_SOURCE[0]}")/_git-exclude.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_clean-links.sh"
 
 echo "Cleaning antigravity symlinks..."
 
@@ -24,18 +27,16 @@ fi
 #   rm "$HOME/$DEFAULT_FOLDER/mcp-server-enablement.json"
 # fi
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/skills" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/skills/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/skills" "$SOURCE/skills/"
 ########################################################################################
-find "$LOCAL/$DEFAULT_FOLDER/rules" -maxdepth 1 -type l 2>/dev/null | while read -r link; do
-    target=$(readlink "$link")
-    if [[ "$target" == "$SOURCE/instructions/"* ]]; then
-        rm "$link"
-    fi
-done
+rm_links_into "$LOCAL/$DEFAULT_FOLDER/rules" "$SOURCE/instructions/"
+########################################################################################
+git_unexclude \
+    ".agents/skills/*" \
+    "skills-lock.json" \
+    "GEMINI.md" \
+    "$DEFAULT_FOLDER/rules/*" \
+    "$DEFAULT_FOLDER/skills/*" \
+    "$DEFAULT_FOLDER/mcp_config.json"
 ########################################################################################
 echo "Gemini symlinks cleaned."
