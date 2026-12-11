@@ -36,7 +36,6 @@ git_unexclude \
     "lefthook.yml" \
     "$DEFAULT_FOLDER/skills/*" \
     "$DEFAULT_FOLDER/commands/*" \
-    "$DEFAULT_FOLDER/instructions/*" \
     "$DEFAULT_FOLDER/agents/*" \
     "$DEFAULT_FOLDER/hooks/*" \
     "$DEFAULT_FOLDER/context-refs.json" \

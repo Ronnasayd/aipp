@@ -34,7 +34,6 @@ rm_links_into "$LOCAL/$DEFAULT_FOLDER/rules" "$SOURCE/instructions/"
 git_unexclude \
     ".agents/skills/*" \
     "skills-lock.json" \
-    "GEMINI.md" \
     "$DEFAULT_FOLDER/rules/*" \
     "$DEFAULT_FOLDER/skills/*" \
     "$DEFAULT_FOLDER/mcp_config.json"

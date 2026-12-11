@@ -31,6 +31,6 @@ rm_links_into "$LOCAL/$DEFAULT_FOLDER/skills" "$SOURCE/skills/"
 ########################################################################################
 rm_links_into "$LOCAL/$DEFAULT_FOLDER/agents" "$SOURCE/agents/"
 ########################################################################################
-git_unexclude ".agents/skills/*" "skills-lock.json" "GEMINI.md" "$DEFAULT_FOLDER/"
+git_unexclude ".agents/skills/*" "skills-lock.json" "$DEFAULT_FOLDER/"
 ########################################################################################
 echo "Gemini symlinks cleaned."

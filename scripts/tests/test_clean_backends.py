@@ -50,9 +50,38 @@ def _install_excludes(backend: str) -> str:
     return "\n".join([header.group(0), 'DEFAULT_LOCAL_AGENTS="agents"', *calls])
 
 
-@pytest.mark.parametrize(
-    "backend", ["claude", "copilot", "gemini", "antigravity", "codex"]
-)
+def _shared_unexclude() -> str:
+    # why: install.sh unexcludes patterns several backends share on every clean
+    text = (REPO / "install.sh").read_text(encoding="utf-8")
+    line = re.search(r"^\s*git_unexclude \"\.agents/skills/\*\".*$", text, re.M)
+    assert line
+    return line.group(0)
+
+
+BACKENDS = ["claude", "copilot", "gemini", "antigravity", "codex"]
+
+
+def _exclude_patterns(backend: str) -> set:
+    folder = re.search(r'^DEFAULT_FOLDER="?([^"\n]*)', _install_excludes(backend), re.M)
+    assert folder, backend
+    calls = _install_excludes(backend).split("\n", 2)[2]
+    return {
+        p.replace("$DEFAULT_FOLDER", folder.group(1))
+        for p in re.findall(r'"([^"]+)"', calls)
+    }
+
+
+def test_patterns_shared_by_installs_are_unexcluded_by_install_sh() -> None:
+    shared = set(re.findall(r'"([^"]+)"', _shared_unexclude()))
+    seen: dict = {}
+    for backend in BACKENDS:
+        for pattern in _exclude_patterns(backend):
+            seen.setdefault(pattern, set()).add(backend)
+    dupes = {p for p, owners in seen.items() if len(owners) > 1}
+    assert dupes <= shared, dupes - shared
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_backend_clean_restores_exclude(tmp_path, backend):
     local = _repo(tmp_path / "repo")
     before = _exclude_lines(local)
@@ -80,7 +109,46 @@ def test_backend_clean_restores_exclude(tmp_path, backend):
         capture_output=True,
         check=True,
     )
+    subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "$0"\n{_shared_unexclude()}',
+            str(SCRIPTS / "_git-exclude.sh"),
+        ],
+        env={"PATH": "/usr/bin:/bin", "LOCAL": str(local)},
+        cwd=local,
+        check=True,
+    )
     assert _exclude_lines(local) == before
+
+
+def test_codex_clean_keeps_claude_instructions_excluded(tmp_path):
+    local = _repo(tmp_path / "repo")
+    subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "$0"\n{_install_excludes("claude")}\n{_install_excludes("codex")}',
+            str(SCRIPTS / "_git-exclude.sh"),
+        ],
+        env={"PATH": "/usr/bin:/bin", "LOCAL": str(local)},
+        cwd=local,
+        check=True,
+    )
+    subprocess.run(
+        ["bash", str(SCRIPTS / "codex.clean.sh")],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "LOCAL": str(local),
+            "SOURCE": str(REPO),
+            "HOME": str(tmp_path / "home"),
+        },
+        cwd=local,
+        capture_output=True,
+        check=True,
+    )
+    assert ".claude/instructions/*" in _exclude_lines(local)
 
 
 def test_taskmaster_clean_removes_untouched_defaults(tmp_path):
