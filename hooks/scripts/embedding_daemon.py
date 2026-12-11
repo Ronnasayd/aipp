@@ -17,6 +17,8 @@ import time
 import traceback
 from typing import TYPE_CHECKING
 
+from utils import HOOK_LOGS_DIR, recv_line
+
 if TYPE_CHECKING:
     from io import TextIOWrapper
 
@@ -136,11 +138,12 @@ def setup_logger() -> logging.Logger:
     """Configure and return the daemon's file logger.
 
     Returns:
-        Logger writing to $CLAUDE_CONFIG_DIR/logs/hooks.log.
+        Logger writing to $HOME/.cache/claude/logs/hooks.log.
     """
     logger = logging.getLogger("EmbeddingDaemon")
     logger.setLevel(logging.DEBUG)
-    handler = logging.FileHandler(str(Path.home() / ".claude" / "logs" / "hooks.log"))
+    HOOK_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(str(HOOK_LOGS_DIR / "hooks.log"))
     handler.setFormatter(
         logging.Formatter("%(asctime)s [%(levelname)s]-[%(name)s]: %(message)s")
     )
@@ -222,13 +225,9 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
             continue
 
         last_activity = time.monotonic()
+        data = b""
         try:
-            data = b""
-            while not data.endswith(b"\n"):
-                chunk = conn.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
+            data = recv_line(conn)
 
             if not data:
                 continue

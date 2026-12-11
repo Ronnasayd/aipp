@@ -37,10 +37,11 @@ alias ats="_aipp_show_status skills" # Show skills: show-skills
 alias atr="_aipp_show_status instructions" # Show rules: show-rules
 alias ata="_aipp_show_status agents" # Show agents: show-agents
 alias clc="claude --model haiku -p 'Thoroughly analyze the changes and create a clear and concise commit message in conventional commit format. Don't start the commit message with any words other than: feat, fix, docs, style, refactor, perf, test, or chore. Don't include any emojis. Ensure the message accurately reflects the changes made.'" # Commit message generator: commit-create
-alias lgh="touch $CLAUDE_CONFIG_DIR/logs/hooks.log && tail -f $CLAUDE_CONFIG_DIR/logs/hooks.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
-alias lght="touch $CLAUDE_CONFIG_DIR/logs/hooks-tools-colorized.log && tail -f $CLAUDE_CONFIG_DIR/logs/hooks-tools-colorized.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
-alias lghac='touch $CLAUDE_CONFIG_DIR/logs/hooks.log && tail -f $CLAUDE_CONFIG_DIR/logs/hooks.log | grep -e "\[additionalContext\]" | bat --paging=never -l log' # Show additionalContext hook log lines
-alias lghe="touch $CLAUDE_CONFIG_DIR/logs/external.log && tail -f $CLAUDE_CONFIG_DIR/logs/external.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
+_aipp_logs="$HOME/.cache/claude/logs" # invariant: same dir as utils.HOOK_LOGS_DIR (AD-001)
+alias lgh="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks.log && tail -f $_aipp_logs/hooks.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
+alias lght="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks-tools-colorized.log && tail -f $_aipp_logs/hooks-tools-colorized.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
+alias lghac="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks.log && tail -f $_aipp_logs/hooks.log | grep -e '\[additionalContext\]' | bat --paging=never -l log" # Show additionalContext hook log lines
+alias lghe="mkdir -p $_aipp_logs && touch $_aipp_logs/external.log && tail -f $_aipp_logs/external.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
 alias mia="mif && aipp --claude" # Run mif then launch aipp with Claude backend: mif-aipp-claude
 alias lintfix='uv run --with claude-agent-sdk $AI_PROJECT_ROOT_DIR/src/sdk/lint_fix_agent.py' # Run AI lint-fix agent script: lint-fix
 alias codeburn="npx codeburn" # Run codeburn CLI via npx: codeburn

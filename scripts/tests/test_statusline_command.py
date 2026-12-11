@@ -34,7 +34,7 @@ def run_statusline(
         The stdout of the script.
     """
     config_dir = tmp_path / "config"
-    (config_dir / "logs").mkdir(parents=True, exist_ok=True)
+    config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / ".claude.json").write_text(json.dumps({"projects": projects}))
     if tasks is not None:
         tasks_file = tmp_path / ".taskmaster" / "tasks" / "tasks.json"
@@ -54,10 +54,39 @@ def run_statusline(
             **os.environ,
             "CLAUDE_CONFIG_DIR": str(config_dir),
             "CLAUDE_PROJECT_DIR": str(tmp_path),
+            # why: keeps the statusline dump out of the real log dir
+            "HOME": str(tmp_path / "home"),
         },
         check=True,
     )
     return result.stdout
+
+
+def test_dumps_input_to_hook_logs_dir(tmp_path):
+    """The raw statusline payload lands in $HOME/.cache/claude/logs.
+
+    Args:
+        tmp_path (Path): Directory used as cwd and as the fake HOME parent.
+    """
+    run_statusline(tmp_path, {})
+    dump = tmp_path / "home" / ".cache" / "claude" / "logs" / "claude_statusline.json"
+    assert json.loads(dump.read_text())["workspace"]["project_dir"] == "/proj/a"
+    assert not (tmp_path / "config" / "logs").exists()
+
+
+def test_subagent_statusline_dumps_input_to_hook_logs_dir(tmp_path):
+    """The subagent statusline payload lands in $HOME/.cache/claude/logs too.
+
+    Args:
+        tmp_path (Path): Directory used as cwd and as the fake HOME parent.
+    """
+    script = SCRIPT.parent / "subagent-statusline.sh"
+    run_statusline(tmp_path, {}, extra={"tasks": []}, script=script)
+    logs = tmp_path / "home" / ".cache" / "claude" / "logs"
+    assert (
+        json.loads((logs / "subagent_claude_statusline.json").read_text())["tasks"]
+        == []
+    )
 
 
 def test_shows_only_total_for_current_project(tmp_path):

@@ -22,7 +22,12 @@ if script_dir not in sys.path:
     sys.path.append(script_dir)
 
 from secret_scan import scan_content_for_secrets  # noqa: E402
-from utils import get_by_key, get_hooks_logger, split_on_operators  # noqa: E402
+from utils import (  # noqa: E402
+    HOOK_LOGS_DIR,
+    get_by_key,
+    get_hooks_logger,
+    split_on_operators,
+)
 
 logger = get_hooks_logger("ProtectFiles")
 
@@ -67,7 +72,7 @@ ALLOWED_PATTERNS = [
         for ext in ("md", "png", "jpeg", "json", "txt", "csv")
     ),
     f"{CLAUDE_CONFIG_DIR}/projects/**:r",
-    f"{CLAUDE_CONFIG_DIR}/logs/**:r",
+    f"{HOOK_LOGS_DIR}/**:r",
     f"{home_dir}/.claude/plugins/**:rx",
     f"{home_dir}/.tlc/harness/**:r",
     f"{home_dir}/.codex/skills/**:r",

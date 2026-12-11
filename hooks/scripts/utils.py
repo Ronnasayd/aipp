@@ -482,6 +482,24 @@ def minify_json(data: Any) -> str:  # noqa: ANN401 - any JSON-serializable value
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
+def recv_line(conn: socket.socket) -> bytes:
+    """Read from a unix socket until a trailing newline or EOF.
+
+    Args:
+        conn: Connected unix socket to read from.
+
+    Returns:
+        The raw bytes read, empty when the peer sent nothing.
+    """
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
 def recv_json_line(conn: socket.socket) -> dict:
     """Read newline-delimited JSON from a unix socket connection.
 
@@ -494,13 +512,7 @@ def recv_json_line(conn: socket.socket) -> dict:
     Returns:
         dict: The parsed JSON response.
     """
-    data = b""
-    while not data.endswith(b"\n"):
-        chunk = conn.recv(4096)
-        if not chunk:
-            break
-        data += chunk
-    return json.loads(data.decode())
+    return json.loads(recv_line(conn).decode())
 
 
 def get_daemon_socket_path() -> str:
@@ -835,9 +847,14 @@ class _SessionIdFilter(logging.Filter):  # pylint: disable=too-few-public-method
         return True
 
 
+# invariant: one log dir for every hook, statusline and alias, independent of
+# CLAUDE_CONFIG_DIR (AD-001); shell writers spell the same literal path.
+HOOK_LOGS_DIR = Path.home() / ".cache" / "claude" / "logs"
+
+
 def get_hooks_logger(
     name: str = "Hooks",
-    log_file: str = str(Path.home() / ".claude" / "logs" / "hooks.log"),
+    log_file: str = str(HOOK_LOGS_DIR / "hooks.log"),
 ) -> logging.Logger:
     """Return a DEBUG-level logger writing to log_file."""
     Path(log_file).parent.mkdir(parents=True, exist_ok=True)

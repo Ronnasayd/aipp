@@ -51,7 +51,8 @@ fi
 # Read JSON input from stdin
 input=$(cat)
 
-echo "$input" > "$CLAUDE_CONFIG_DIR/logs/claude_statusline.json"
+mkdir -p "$HOME/.cache/claude/logs"
+echo "$input" > "$HOME/.cache/claude/logs/claude_statusline.json"
 
 # Extract basic information
 current_dir=$(echo "$input" | jq -r '.workspace.current_dir')
