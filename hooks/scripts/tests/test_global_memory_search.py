@@ -115,3 +115,51 @@ def test_short_prompt_skipped(
     out, searched = run_hook(monkeypatch, capsys, lambda: [RELEVANT], prompt="sim")
     assert out == ""
     assert not searched
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self) -> _FakeResponse:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
+def _envelope(hits: list[dict], is_error: bool = False) -> bytes:
+    text = json.dumps({"hits": hits})
+    result: dict[str, Any] = {"content": [{"type": "text", "text": text}]}
+    if is_error:
+        result["isError"] = True
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "result": result}).encode()
+
+
+def test_fetch_hits_parses_envelope_and_caches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """fetch_hits unwraps the JSON-RPC envelope and serves repeats from cache."""
+    calls: list[Any] = []
+
+    def fake_urlopen(req: Any, timeout: float) -> _FakeResponse:
+        calls.append(req)
+        return _FakeResponse(_envelope([RELEVANT]))
+
+    monkeypatch.setattr(hook, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(hook.urllib.request, "urlopen", fake_urlopen)
+    assert hook.fetch_hits(PROMPT, "t0k") == [RELEVANT]
+    assert hook.fetch_hits(PROMPT, "t0k") == [RELEVANT]
+    assert len(calls) == 1
+
+
+def test_fetch_hits_raises_on_tool_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """An isError result raises instead of being cached as no hits."""
+    monkeypatch.setattr(hook, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(
+        hook.urllib.request,
+        "urlopen",
+        lambda req, timeout: _FakeResponse(_envelope([], is_error=True)),
+    )
+    with pytest.raises(RuntimeError):
+        hook.fetch_hits(PROMPT, "t0k")
+    assert not list(tmp_path.iterdir())

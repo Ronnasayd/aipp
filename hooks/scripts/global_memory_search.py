@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 """UserPromptSubmit hook that surfaces relevant ai-memory `_global` pages."""
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,10 +10,11 @@ import urllib.request
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import (
     emit_additional_context,
-    extract_query_text,
     get_hooks_logger,
+    hashed_cache_path,
     minify_json,
     read_cached_json,
+    read_hook_query_text,
     write_cached_json,
 )
 
@@ -34,8 +34,7 @@ CACHE_TTL_SECONDS = 60 * 60
 
 
 def _cache_path(query: str) -> Path:
-    digest = hashlib.sha1(query.encode()).hexdigest()  # noqa: S324 - cache key, not security
-    return CACHE_DIR / f"{digest}.json"
+    return hashed_cache_path(CACHE_DIR, query)
 
 
 def fetch_hits(query: str, token: str) -> list[dict]:
@@ -112,13 +111,7 @@ def top_pages(hits: list[dict]) -> list[dict]:
 
 def main() -> None:
     """Search `_global` ai-memory pages for the prompt and emit matches."""
-    try:
-        payload = json.load(sys.stdin)
-    except (json.JSONDecodeError, EOFError) as e:
-        LOG.debug("Failed to parse stdin JSON: %s", e)
-        sys.exit(0)
-
-    prompt = extract_query_text(payload)
+    prompt = read_hook_query_text(LOG)
     if not prompt or len(prompt.split()) < MIN_WORDS:
         LOG.debug("Prompt missing or too short — skipping")
         sys.exit(0)
