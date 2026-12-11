@@ -106,9 +106,7 @@ ALLOWED_COMMANDS = [
     # why: a cd earlier in the command shifts the base for relative paths
     "cd sub/dir && cat ../../README.md",
     "cd sub/dir; sed -n 1p ../../README.md",
-    # why: env templates and find -name predicates expose no secrets
-    "cat .env.example",
-    "cat example.env",
+    # why: find -name predicates expose no secrets
     "find . -iname '*.env'",
     "find . -name '.env' -o -name '*.pem'",
     "find . -name '*.pyc' -delete",
@@ -143,6 +141,9 @@ DENIED_COMMANDS = [
     "awk -f .env README.md",
     "awk '{print}' .env",
     "cat AIPP/.env",
+    # why: env templates can hold real secrets pasted by mistake
+    "cat .env.example",
+    "cat example.env",
     "cat .git/config",
     "echo x > .git/hooks/pre-commit",
     "sed -i s/x/y/ CFG/projects/p/tool-results/a.txt",

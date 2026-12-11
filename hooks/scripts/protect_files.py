@@ -218,12 +218,8 @@ WRITE_ONLY_PROTECTED_PATTERNS = frozenset(
     }
 )
 
-# why: committed templates (.env.example, example.env) hold placeholders,
-# not secrets; denying them blocked routine setup reads.
+# why: deny reasons for these patterns list the file's key names.
 ENV_PATTERNS = frozenset({".env", ".env.*", "**/*.env"})
-ENV_TEMPLATE_RE = re.compile(
-    r"(?:^|[._-])(?:example|sample|template|dist)(?:[._-]|$)", re.I
-)
 
 READ_COMMANDS = {
     "cat",
@@ -454,12 +450,9 @@ def matches_pattern(path: str, mode: str = "w") -> tuple[bool, str]:
     """
     path_lower = path.lower()
     p = Path(path_lower)
-    is_env_template = bool(ENV_TEMPLATE_RE.search(p.name))
 
     for pattern in PROTECTED_PATTERNS:
         if mode != "w" and pattern in WRITE_ONLY_PROTECTED_PATTERNS:
-            continue
-        if is_env_template and pattern in ENV_PATTERNS:
             continue
         pattern_lower = pattern.lower()
 
