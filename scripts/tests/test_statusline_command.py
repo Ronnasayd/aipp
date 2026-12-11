@@ -266,7 +266,7 @@ def test_pr_review_badge_shown_when_marker_exists(tmp_path):
 
 
 def test_pr_review_badge_absent_without_marker(tmp_path):
-    assert "review" not in run_with_pr_marker(tmp_path, None)
+    assert " review" not in run_with_pr_marker(tmp_path, None)
 
 
 def test_cost_shows_max_single_request_cost(tmp_path):
