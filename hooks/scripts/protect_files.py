@@ -1723,6 +1723,55 @@ def extract_file_targets(command: str) -> list[tuple[str, str]]:
     return [(expand_env_vars(t), mode) for t, mode in targets]
 
 
+ENV_KEY_LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
+
+
+def _closes_quote(text: str, quote: str) -> bool:
+    """True if text holds an unescaped closing quote char.
+
+    Args:
+        text: Text after the opening quote.
+        quote: The opening quote character, ' or ".
+
+    Returns:
+        Whether the quoted value ends within text.
+    """
+    if quote == "'":
+        return "'" in text
+    return re.search(r'(?<!\\)"', text) is not None
+
+
+def env_key_summary(path: str) -> str:
+    """List dotenv key names with a set/empty flag, never their values.
+
+    Lines inside an open multiline quoted value are skipped, so a PEM or
+    base64 continuation line like "MIIabc=" never surfaces as a key name.
+
+    Args:
+        path: Resolved path of the dotenv file.
+
+    Returns:
+        Comma-separated "NAME (set|empty)" entries; empty string if none.
+    """
+    keys: list[str] = []
+    open_quote = ""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if open_quote:
+                if _closes_quote(line, open_quote):
+                    open_quote = ""
+                continue
+            m = ENV_KEY_LINE_RE.match(line)
+            if not m:
+                continue
+            name, value = m.group(1), m.group(2).strip()
+            if value[:1] in ("'", '"') and not _closes_quote(value[1:], value[0]):
+                open_quote = value[0]
+            empty = value in ("", "''", '""') or value.startswith("#")
+            keys.append(f"{name} ({'empty' if empty else 'set'})")
+    return ", ".join(keys)
+
+
 def deny(file_path: str, pattern: str, source: str) -> None:
     """Emit a deny decision for a matched protected-pattern path and exit.
 
@@ -1744,6 +1793,14 @@ def deny(file_path: str, pattern: str, source: str) -> None:
         )
     else:
         reason = f"matches protected pattern '{pattern}'"
+        if pattern in ENV_PATTERNS:
+            # hazard: this runs on the deny path; any exception here would exit
+            # 1, which Claude Code treats as non-blocking and lets the read run.
+            try:
+                keys = env_key_summary(resolved)
+                reason += f"; values hidden, keys defined: {keys or 'none'}"
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.debug("Could not list keys of %s", resolved)
         if resolved != file_path:
             reason += f" (resolved: {resolved})"
     print(  # noqa: T201 - hook protocol: decision JSON goes on stderr

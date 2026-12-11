@@ -245,3 +245,59 @@ def test_find_regex_to_glob(regex: str, glob: str) -> None:
     import protect_files  # pylint: disable=import-outside-toplevel
 
     assert protect_files.find_regex_to_glob(regex) == glob
+
+
+ENV_WITH_SECRETS = (
+    "# comment\n"
+    "export API_KEY=sk-live-123\n"
+    "DEBUG=\n"
+    "EMPTY_QUOTED=''\n"
+    'PRIVATE_KEY="-----BEGIN KEY-----\n'
+    "MIIabc=\n"
+    "Zx9_secret=\n"
+    '-----END KEY-----"\n'
+    "NEXT = 1 # trailing\n"
+    "not a key line\n"
+)
+
+
+def test_env_deny_lists_keys_without_values(sandbox) -> None:
+    """A denied .env read names each key with set/empty, never a value."""
+    env_file = sandbox["proj"] / "keys" / ".env"
+    env_file.parent.mkdir(exist_ok=True)
+    env_file.write_text(ENV_WITH_SECRETS)
+    for tool_input, tool_name in (
+        ({"file_path": str(env_file)}, "Read"),
+        ({"command": "cat keys/.env"}, "Bash"),
+    ):
+        code, deny = run_hook(sandbox, tool_input, tool_name)
+        assert code == 2
+        assert deny is not None
+        reason = deny["reason"]
+        for expected in (
+            "API_KEY (set)",
+            "DEBUG (empty)",
+            "EMPTY_QUOTED (empty)",
+            "PRIVATE_KEY (set)",
+            "NEXT (set)",
+        ):
+            assert expected in reason
+        # invariant: values and multiline continuation lines never leak
+        for leaked in ("sk-live", "MIIabc", "Zx9_secret", "BEGIN", "1 #"):
+            assert leaked not in reason
+
+
+@pytest.mark.parametrize("kind", ["missing", "directory"])
+def test_env_key_extraction_failure_still_denies(sandbox, kind: str) -> None:
+    """An unreadable .env target fails closed: still exit 2, no key list."""
+    target = sandbox["proj"] / kind / ".env"
+    target.parent.mkdir(exist_ok=True)
+    if kind == "directory":
+        target.mkdir(exist_ok=True)
+    tool_name = "Write" if kind == "missing" else "Read"
+    code, deny = run_hook(
+        sandbox, {"file_path": str(target), "content": "X=1"}, tool_name
+    )
+    assert code == 2
+    assert deny is not None
+    assert "keys" not in deny["reason"]
