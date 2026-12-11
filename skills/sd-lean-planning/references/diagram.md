@@ -5,7 +5,7 @@ flowchart TD
     Start([Feature request]) --> A{"1. Open architectural bet?"}
     A -- yes --> A2["Settle it in an ADR"]
     A -- no --> B
-    A2 --> B["2. /tlc-spec-lean Plan
+    A2 --> B["2. /tlc-plan
     validate_plan.py exits 0, not presented yet
     (short path: checks.md Intent only)"]
     B --> SP{"Short path?"}
@@ -22,7 +22,7 @@ flowchart TD
     V2 -- no --> Ap["4. Present plan
     offer optional requirements table
     STOP for approval"]
-    Ap --> K["5. Write checks.md
+    Ap --> K["5. /tlc-implement: write checks.md
     /sd-review-spec report-only: criterion-to-check
     validate_checks.py exits 0, checks frozen"]
     K --> G["6. Evaluate durable memory

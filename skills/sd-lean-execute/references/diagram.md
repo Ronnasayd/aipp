@@ -5,7 +5,7 @@ flowchart TD
     A[Start: execute lean feature] --> B{checks.md valid and<br/>Build line green?}
     B -->|Missing or red checks| Z1[Report & stop:<br/>run sd-lean-planning]
     B -->|Build line red before any change| Z2[Tell the user & stop]
-    B -->|OK| C[Invoke tlc-spec-lean<br/>read build.md + verify.md]
+    B -->|OK| C[Invoke tlc-implement<br/>read build.md + verify.md]
     C --> D[Build a slice: tests from checks, code<br/>one-way door: + caveman:migration]
     D --> E[Slice proofs green]
     E --> G[Commit slice]
@@ -29,4 +29,4 @@ flowchart TD
     style Z2 fill:#f66
 ```
 
-tlc-spec-lean's Build, proofs and Verifier drive execution. All review-fix and docs commits land before the last `check_proofs.py`.
+tlc-implement's Build, proofs and Verifier drive execution. All review-fix and docs commits land before the last `check_proofs.py`.
