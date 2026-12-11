@@ -245,3 +245,132 @@ def test_find_regex_to_glob(regex: str, glob: str) -> None:
     import protect_files  # pylint: disable=import-outside-toplevel
 
     assert protect_files.find_regex_to_glob(regex) == glob
+
+
+ENV_WITH_SECRETS = (
+    "# comment\n"
+    "export API_KEY=sk-live-123\n"
+    "DEBUG=\n"
+    "EMPTY_QUOTED=''\n"
+    'PRIVATE_KEY="-----BEGIN KEY-----\n'
+    "MIIabc=\n"
+    "Zx9_secret=\n"
+    '-----END KEY-----"\n'
+    "NEXT = 1 # trailing\n"
+    "not a key line\n"
+    "\n"
+    "# HIDDEN=x\n"
+    "1BAD=x\n"
+    "BAD-NAME=x\n"
+    "BACKTICK=`line1\n"
+    "Btick_secret=\n"
+    "`\n"
+    "SINGLE='it\\'s\n"
+    "Sq_secret=\n"
+    "'\n"
+    "LAST=2\n"
+)
+
+
+def test_env_deny_lists_keys_without_values(sandbox) -> None:
+    """A denied .env read names each key with set/empty, never a value."""
+    env_file = sandbox["proj"] / "keys" / ".env"
+    env_file.parent.mkdir(exist_ok=True)
+    env_file.write_text(ENV_WITH_SECRETS)
+    for tool_input, tool_name in (
+        ({"file_path": str(env_file)}, "Read"),
+        ({"command": "cat keys/.env"}, "Bash"),
+    ):
+        code, deny = run_hook(sandbox, tool_input, tool_name)
+        assert code == 2
+        assert deny is not None
+        reason = deny["reason"]
+        for expected in (
+            "API_KEY (set)",
+            "DEBUG (empty)",
+            "EMPTY_QUOTED (empty)",
+            "PRIVATE_KEY (set)",
+            "NEXT (set)",
+            "BACKTICK (set)",
+            "SINGLE (set)",
+            "LAST (set)",
+        ):
+            assert expected in reason
+        # invariant: values, comments, bad names and multiline lines never leak
+        for leaked in (
+            "sk-live",
+            "MIIabc",
+            "Zx9_secret",
+            "BEGIN",
+            "1 #",
+            "HIDDEN",
+            "BAD",
+            "Btick_secret",
+            "Sq_secret",
+        ):
+            assert leaked not in reason
+
+
+@pytest.mark.parametrize("kind", ["missing", "directory"])
+def test_env_key_extraction_failure_still_denies(sandbox, kind: str) -> None:
+    """An unreadable .env target fails closed: still exit 2, no key list."""
+    target = sandbox["proj"] / kind / ".env"
+    target.parent.mkdir(exist_ok=True)
+    if kind == "directory":
+        target.mkdir(exist_ok=True)
+    tool_name = "Write" if kind == "missing" else "Read"
+    code, deny = run_hook(
+        sandbox, {"file_path": str(target), "content": "X=1"}, tool_name
+    )
+    assert code == 2
+    assert deny is not None
+    assert "keys" not in deny["reason"]
+
+
+def test_env_key_summary_edge_values(tmp_path: Path) -> None:
+    """`#` without a leading space is a value; an escaped backslash closes a quote."""
+    import protect_files  # pylint: disable=import-outside-toplevel
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'COLOR=#fff\nDIR="C:\\\\tools\\\\"\nLATER=1\nC= # note\nQ="" # c\nS=\'\' # c\n'
+    )
+    assert protect_files.env_key_summary(str(env_file)) == (
+        "COLOR (set), DIR (set), LATER (set), C (empty), Q (empty), S (empty)"
+    )
+
+
+def test_env_keys_read_from_resolved_path(sandbox) -> None:
+    """A $VAR path is expanded before reading, so its keys are listed."""
+    env_file = sandbox["proj"] / "keys" / ".env"
+    env_file.parent.mkdir(exist_ok=True)
+    env_file.write_text("RESOLVED_KEY=1\n")
+    _, deny = run_hook(sandbox, {"file_path": "$CLAUDE_PROJECT_DIR/keys/.env"}, "Read")
+    assert deny is not None
+    assert "RESOLVED_KEY (set)" in deny["reason"]
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "key"),
+    [("Read", "file_path"), ("mcp__serena__read_file", "relative_path")],
+)
+def test_env_keys_never_listed_outside_project(sandbox, tool_name, key) -> None:
+    """An .env outside the project is denied without naming its keys."""
+    outside = sandbox["base"] / "outside" / ".env"
+    outside.write_text("OUTSIDE_NAME=1\n")
+    code, deny = run_hook(sandbox, {key: str(outside)}, tool_name)
+    assert code == 2
+    assert deny is not None
+    assert "OUTSIDE_NAME" not in deny["reason"]
+
+
+def test_env_fifo_target_does_not_hang(sandbox) -> None:
+    """A FIFO named .env is denied without being opened."""
+    fifo = sandbox["proj"] / "fifo" / ".env"
+    fifo.parent.mkdir(exist_ok=True)
+    if not fifo.exists():
+        os.mkfifo(fifo)
+    code, deny = run_hook(sandbox, {"file_path": str(fifo)}, "Read")
+    assert code == 2
+    assert deny is not None
+    assert "keys" not in deny["reason"]
