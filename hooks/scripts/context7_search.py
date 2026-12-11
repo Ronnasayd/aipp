@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 """UserPromptSubmit/PostToolUse hook that surfaces relevant context7 libraries."""
 
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -18,6 +17,7 @@ from utils import (
     extract_query_text,
     get_by_key,
     get_hooks_logger,
+    hashed_cache_path,
     minify_json,
     read_cached_json,
     write_cached_json,
@@ -45,8 +45,7 @@ QUESTION_STATEMENT = (
 
 
 def _cache_path(query: str) -> Path:
-    digest = hashlib.sha1(query.encode()).hexdigest()  # noqa: S324 - cache key, not security
-    return CACHE_DIR / f"{digest}.json"
+    return hashed_cache_path(CACHE_DIR, query)
 
 
 def _read_cache(query: str) -> list[dict] | None:

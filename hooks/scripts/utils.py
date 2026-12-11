@@ -974,6 +974,16 @@ def extract_query_text(payload: Mapping[str, Any]) -> str | None:
     return text[:MAX_QUERY_TEXT_CHARS]
 
 
+def read_hook_query_text(log: logging.Logger) -> str | None:
+    """Parse the hook's stdin JSON and return its query text, or None."""
+    try:
+        payload = json.load(sys.stdin)
+    except (json.JSONDecodeError, EOFError) as e:
+        log.debug("Failed to parse stdin JSON: %s", e)
+        return None
+    return extract_query_text(payload)
+
+
 # ---------------------------------------------------------------------------
 # Inlined resolver helpers (ported from resolve_formatter.js)
 # ---------------------------------------------------------------------------
@@ -1875,6 +1885,12 @@ def decide(state: Any, questions: dict[str, Any]) -> dict[str, Any]:  # noqa: AN
         return backend(state, questions)
     except Exception as e:
         return {"error": f"Decision backend {name!r} failed: {e}"}
+
+
+def hashed_cache_path(cache_dir: Path, key: str) -> Path:
+    """Map an arbitrary key to a JSON cache file under cache_dir."""
+    digest = hashlib.sha1(key.encode()).hexdigest()  # noqa: S324 - cache key, not security
+    return cache_dir / f"{digest}.json"
 
 
 def read_cached_json(path: Path, ttl_seconds: float) -> Any:  # noqa: ANN401 - any JSON value
