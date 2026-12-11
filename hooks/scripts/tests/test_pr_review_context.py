@@ -76,7 +76,7 @@ def make_runner(
 
 @pytest.fixture(autouse=True)
 def _no_file_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep test runs out of the real ~/.claude/logs/hooks.log."""
+    """Keep test runs out of the real ~/.cache/claude/logs/hooks.log."""
     monkeypatch.setattr(pr_review_context.logger, "handlers", [])
 
 

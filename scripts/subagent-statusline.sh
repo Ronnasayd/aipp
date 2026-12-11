@@ -38,7 +38,8 @@ SEP=" • "
 
 input=$(cat)
 
-echo $input > $CLAUDE_CONFIG_DIR/logs/subagent_claude_statusline.json
+mkdir -p "$HOME/.cache/claude/logs"
+echo "$input" > "$HOME/.cache/claude/logs/subagent_claude_statusline.json"
 
 # Format a token count: k-suffixed when > 1000, raw otherwise
 fmt_k() {

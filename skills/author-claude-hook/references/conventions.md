@@ -69,7 +69,7 @@ if __name__ == "__main__":
 - **Never crash the tool call.** Every failure path — bad stdin, missing field, subprocess error, exception — is `sys.exit(0)` with no stdout. The outer `try/except logger.exception` is mandatory.
 - **Payload access via `get_by_key`** — it normalizes `tool_input` / `toolInput` / `TOOL_INPUT`. Don't index the dict directly.
 - **Project root**: `os.environ["CLAUDE_PROJECT_DIR"]` (deployed) — but tolerate its absence in evals; fall back to `data`'s `cwd` or a repo-root walk. The `KeyError: 'CLAUDE_PROJECT_DIR'` regression in `skill_activation.py` came from a bare `os.environ[...]`.
-- **Logger name** is the `[Name]` that shows up in `/tmp/hooks.log`. Use `get_hooks_logger("Name")`; `--log-file` support comes free.
+- **Logger name** is the `[Name]` that shows up in `$HOME/.cache/claude/logs/hooks.log`. Use `get_hooks_logger("Name")`; `--log-file` support comes free.
 - **stdin cap** `MAX_STDIN = 1024*1024`.
 
 ## `utils` helpers available

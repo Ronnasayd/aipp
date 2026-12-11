@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import (
+    HOOK_LOGS_DIR,
     detect_skill,
     extract_query_text,
     get_by_key,
@@ -27,7 +28,7 @@ PERCENTAGE_BUCKET_SIZE = 20
 
 LOG = get_hooks_logger("ChecklistContextWatch")
 
-STATUSLINE_PATH = Path.home() / ".claude" / "logs" / "claude_statusline.json"
+STATUSLINE_PATH = HOOK_LOGS_DIR / "claude_statusline.json"
 _CLAUDE_PROJECT_DIR_RAW = os.environ.get("CLAUDE_PROJECT_DIR")
 SKILLS_ROOT = (
     Path(_CLAUDE_PROJECT_DIR_RAW) / ".claude" / "skills"

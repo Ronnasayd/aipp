@@ -4,14 +4,13 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import sys
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 if script_dir not in sys.path:
     sys.path.append(script_dir)
 
-from utils import colorize_json, get_hooks_logger  # noqa: E402
+from utils import HOOK_LOGS_DIR, colorize_json, get_hooks_logger  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -21,9 +20,7 @@ def parse_args() -> argparse.Namespace:
         Parsed arguments namespace.
     """
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--log-file", default=str(Path.home() / ".claude" / "logs" / "hooks-tools.log")
-    )
+    parser.add_argument("--log-file", default=str(HOOK_LOGS_DIR / "hooks-tools.log"))
     return parser.parse_args()
 
 

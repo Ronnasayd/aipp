@@ -42,6 +42,8 @@ def sandbox():
         aipp / ".env": "K=v",
         cfg / "projects" / "p" / "tool-results" / "a.txt": "x",
         cfg / "skills" / "synced" / "k" / "SKILL.md": "x",
+        cfg / "logs" / "hooks.log": "x",
+        base / ".cache" / "claude" / "logs" / "hooks.log": "x",
         base / "outside" / "secret.txt": "x",
     }
     for path, content in files.items():
@@ -68,6 +70,8 @@ def run_hook(
         "CLAUDE_PROJECT_DIR": str(sandbox["proj"]),
         "AI_PROJECT_ROOT_DIR": str(sandbox["aipp"]),
         "CLAUDE_CONFIG_DIR": str(sandbox["cfg"]),
+        # why: base is HOME, so HOOK_LOGS_DIR lands in the sandbox, outside /tmp
+        "HOME": str(sandbox["base"]),
     }
     proc = subprocess.run(
         [sys.executable, str(HOOK)],
@@ -103,6 +107,16 @@ ALLOWED_COMMANDS = [
     "cat lefthook.yml",
     "head -5 AIPP/lefthook/lefthook.yml",
     "cat CFG/skills/synced/k/SKILL.md",
+    # why: hook logs are readable (":r") wherever CLAUDE_CONFIG_DIR points
+    "cat LOGS/hooks.log",
+    "tail -n 5 LOGS/hooks.log",
+    "grep x LOGS/hooks.log",
+    # why: a leading ~ is HOME (the sandbox base), so the ":r" entry applies
+    "cat ~/.cache/claude/logs/hooks.log",
+    # why: a ~ that is not the first character stays literal, inside the project
+    "cat ./~/x",
+    # why: ~+ with no cd is the hook cwd, the project itself
+    "cat ~+/README.md",
     # why: a cd earlier in the command shifts the base for relative paths
     "cd sub/dir && cat ../../README.md",
     "cd sub/dir; sed -n 1p ../../README.md",
@@ -150,6 +164,20 @@ DENIED_COMMANDS = [
     "sed -ni s/x/y/ lefthook.yml",
     "echo x >> lefthook.yml",
     "cat BASE/outside/secret.txt",
+    # why: the hook log dir is read-only; the old config-dir log entry is gone
+    "echo x > LOGS/hooks.log",
+    "cat CFG/logs/hooks.log",
+    # why: a leading ~ is checked as HOME, not as <cwd>/~ inside the project
+    "echo x > ~/.cache/claude/logs/hooks.log",
+    "cat ~/outside/secret.txt",
+    "cat ~",
+    "cat '~/outside/secret.txt'",
+    'cat "~/outside/secret.txt"',
+    # why: bash ~+ is PWD and ~- is OLDPWD, not <cwd>/~+ inside the project
+    "cd BASE/outside && cat ~+/secret.txt",
+    "cd BASE/outside && cd BASE/proj && cat ~-/secret.txt",
+    "cd BASE/outside && echo x > ~+/secret.txt",
+    "cat ~1/secret.txt",
     "cat escape/secret.txt",
     "cd sub && cat ../../outside/secret.txt",
     "cd BASE/outside && cat secret.txt",
@@ -179,7 +207,7 @@ DENIED_COMMANDS = [
 def _fill(sandbox, cmd: str) -> str:
     for key in ("cfg", "aipp", "base"):
         cmd = cmd.replace(key.upper(), str(sandbox[key]))
-    return cmd
+    return cmd.replace("LOGS", str(sandbox["base"] / ".cache" / "claude" / "logs"))
 
 
 @pytest.mark.parametrize("cmd", ALLOWED_COMMANDS)
@@ -375,3 +403,39 @@ def test_env_fifo_target_does_not_hang(sandbox) -> None:
     assert code == 2
     assert deny is not None
     assert "keys" not in deny["reason"]
+
+
+def test_read_tool_hook_log_allowed(sandbox) -> None:
+    """Read of a file in the hook log dir passes."""
+    log = sandbox["base"] / ".cache" / "claude" / "logs" / "hooks.log"
+    rc, deny = run_hook(sandbox, {"file_path": str(log)}, tool_name="Read")
+    assert rc == 0, deny
+
+
+def test_write_tool_hook_log_denied(sandbox) -> None:
+    """Write into the hook log dir is denied: the entry is read-only."""
+    log = sandbox["base"] / ".cache" / "claude" / "logs" / "hooks.log"
+    rc, deny = run_hook(
+        sandbox, {"file_path": str(log), "content": "x"}, tool_name="Write"
+    )
+    assert rc == 2, deny
+
+
+@pytest.mark.parametrize(
+    ("cmd", "target"), [("cat a~b", "a~b"), ("cat ./~/x", "./~/x")]
+)
+def test_mid_path_tilde_stays_literal(sandbox, cmd: str, target: str) -> None:
+    """Only a leading ~ expands; a ~ later in the path is a literal character."""
+    code = (
+        "import json, sys, protect_files as p;"
+        "print(json.dumps(p.extract_file_targets(sys.argv[1])))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, cmd],
+        cwd=HOOK.parent,
+        env={**os.environ, "HOME": str(sandbox["base"])},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert [t for t, _ in json.loads(out)] == [target]

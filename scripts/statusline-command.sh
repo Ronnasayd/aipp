@@ -51,7 +51,8 @@ fi
 # Read JSON input from stdin
 input=$(cat)
 
-echo "$input" > "$CLAUDE_CONFIG_DIR/logs/claude_statusline.json"
+mkdir -p "$HOME/.cache/claude/logs"
+echo "$input" > "$HOME/.cache/claude/logs/claude_statusline.json"
 
 # Extract basic information
 current_dir=$(echo "$input" | jq -r '.workspace.current_dir')
@@ -263,7 +264,7 @@ fi
 
 # Tool status group: single collapsed indicator for serena/ai-memory/rag-rat/caveman/jail.
 # Detailed breakdown written to TOOLS_LOG; group link (OSC 8) points there.
-TOOLS_LOG="/tmp/tools.log"
+TOOLS_LOG="$HOME/.cache/claude/logs/tools.log"
 serena_dash="http://localhost:24282/dashboard/"
 memory_web="http://localhost:49374/web"
 
