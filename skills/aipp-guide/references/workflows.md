@@ -34,8 +34,8 @@ The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-
 
 ### Lean path: `/sd-lean-planning` then `/sd-lean-execute`
 
-1. `/sd-lean-planning` writes `plan.md` with `tlc-spec-lean`. One independent sub-agent reviews `plan.md` for completeness and comprehension. Then `sd-review-spec` audits the plan against the code in two rounds, the same as on the full path. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
-2. After approval it writes `checks.md` and freezes it with `validate_checks.py`. It stops there and does not build.
+1. `/sd-lean-planning` writes `plan.md` with `tlc-plan`. One independent sub-agent reviews `plan.md` for completeness and comprehension. Then `sd-review-spec` audits the plan against the code in two rounds, the same as on the full path. After that, the skill offers an optional `requirements.md` review sheet and waits for approval.
+2. After approval it writes `checks.md` with `tlc-implement` and freezes it with `validate_checks.py`. It stops there and does not build.
 3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, with no persona review.
 4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` (from the caveman plugin) to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` (from the ponytail plugin) and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
 
