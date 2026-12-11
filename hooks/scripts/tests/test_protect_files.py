@@ -168,6 +168,7 @@ DENIED_COMMANDS = [
     # why: a leading ~ is checked as HOME, not as <cwd>/~ inside the project
     "echo x > ~/.cache/claude/logs/hooks.log",
     "cat ~/outside/secret.txt",
+    "cat ~",
     "cat '~/outside/secret.txt'",
     'cat "~/outside/secret.txt"',
     "cat escape/secret.txt",
@@ -411,3 +412,23 @@ def test_write_tool_hook_log_denied(sandbox) -> None:
         sandbox, {"file_path": str(log), "content": "x"}, tool_name="Write"
     )
     assert rc == 2, deny
+
+
+@pytest.mark.parametrize(
+    ("cmd", "target"), [("cat a~b", "a~b"), ("cat ./~/x", "./~/x")]
+)
+def test_mid_path_tilde_stays_literal(sandbox, cmd: str, target: str) -> None:
+    """Only a leading ~ expands; a ~ later in the path is a literal character."""
+    code = (
+        "import json, sys, protect_files as p;"
+        "print(json.dumps(p.extract_file_targets(sys.argv[1])))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, cmd],
+        cwd=HOOK.parent,
+        env={**os.environ, "HOME": str(sandbox["base"])},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert [t for t, _ in json.loads(out)] == [target]

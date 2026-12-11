@@ -37,7 +37,7 @@ alias ats="_aipp_show_status skills" # Show skills: show-skills
 alias atr="_aipp_show_status instructions" # Show rules: show-rules
 alias ata="_aipp_show_status agents" # Show agents: show-agents
 alias clc="claude --model haiku -p 'Thoroughly analyze the changes and create a clear and concise commit message in conventional commit format. Don't start the commit message with any words other than: feat, fix, docs, style, refactor, perf, test, or chore. Don't include any emojis. Ensure the message accurately reflects the changes made.'" # Commit message generator: commit-create
-_aipp_logs="$HOME/.cache/claude/logs" # invariant: same dir as utils.HOOK_LOGS_DIR (AD-001)
+_aipp_logs="$HOME/.cache/claude/logs" # invariant: same dir as utils.HOOK_LOGS_DIR (issue #137)
 alias lgh="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks.log && tail -f $_aipp_logs/hooks.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
 alias lght="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks-tools-colorized.log && tail -f $_aipp_logs/hooks-tools-colorized.log | bat --paging=never -l log" # Live git hooks log: live-git-hooks
 alias lghac="mkdir -p $_aipp_logs && touch $_aipp_logs/hooks.log && tail -f $_aipp_logs/hooks.log | grep -e '\[additionalContext\]' | bat --paging=never -l log" # Show additionalContext hook log lines

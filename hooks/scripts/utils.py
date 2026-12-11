@@ -848,7 +848,7 @@ class _SessionIdFilter(logging.Filter):  # pylint: disable=too-few-public-method
 
 
 # invariant: one log dir for every hook, statusline and alias, independent of
-# CLAUDE_CONFIG_DIR (AD-001); shell writers spell the same literal path.
+# CLAUDE_CONFIG_DIR (issue #137); shell writers spell the same literal path.
 HOOK_LOGS_DIR = Path.home() / ".cache" / "claude" / "logs"
 
 
