@@ -1645,8 +1645,33 @@ def _cd_destination(cwd: str | None, args: list[str]) -> str | None:
         return str(Path.home())
     if positional[0] == "-":
         return None
-    dest = os.path.expanduser(expand_env_vars(positional[0]))
+    dest = os.path.expanduser(_expand_dirstack(expand_env_vars(positional[0]), cwd))
     return os.path.join(cwd or os.getcwd(), dest)
+
+
+DIRSTACK_TILDE_RE = re.compile(r"^~([+-]?)(\d*)(?=/|$)")
+
+
+def _expand_dirstack(target: str, cwd: str | None) -> str:
+    """Resolve bash's ~+ (PWD) and fail closed on ~- / ~N / ~+N / ~-N.
+
+    Args:
+        target: A file-like target as written in the command.
+        cwd: Directory from a preceding `cd`, or None.
+
+    Returns:
+        The target with ~+ replaced by the current dir; an unknowable
+        directory-stack prefix replaced by a root-anchored path.
+    """
+    m = DIRSTACK_TILDE_RE.match(target)
+    if not m or (not m.group(1) and not m.group(2)):
+        return target
+    rest = target[m.end() :]
+    if m.group(1) == "+" and not m.group(2):
+        return (cwd or os.getcwd()) + rest
+    # hazard: OLDPWD and the dir stack are unknowable here; anchoring at / puts
+    # the target outside the project so the boundary check denies it.
+    return "/" + target
 
 
 def _rebase(target: str, cwd: str | None) -> str:
@@ -1659,6 +1684,7 @@ def _rebase(target: str, cwd: str | None) -> str:
     Returns:
         The target, made absolute against cwd when it is relative.
     """
+    target = _expand_dirstack(target, cwd)
     if not cwd or not target or target.startswith(("/", "~", "$")):
         return target
     return os.path.join(cwd, target)

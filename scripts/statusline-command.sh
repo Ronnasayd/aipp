@@ -264,7 +264,7 @@ fi
 
 # Tool status group: single collapsed indicator for serena/ai-memory/rag-rat/caveman/jail.
 # Detailed breakdown written to TOOLS_LOG; group link (OSC 8) points there.
-TOOLS_LOG="/tmp/tools.log"
+TOOLS_LOG="$HOME/.cache/claude/logs/tools.log"
 serena_dash="http://localhost:24282/dashboard/"
 memory_web="http://localhost:49374/web"
 

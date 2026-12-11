@@ -115,6 +115,8 @@ ALLOWED_COMMANDS = [
     "cat ~/.cache/claude/logs/hooks.log",
     # why: a ~ that is not the first character stays literal, inside the project
     "cat ./~/x",
+    # why: ~+ with no cd is the hook cwd, the project itself
+    "cat ~+/README.md",
     # why: a cd earlier in the command shifts the base for relative paths
     "cd sub/dir && cat ../../README.md",
     "cd sub/dir; sed -n 1p ../../README.md",
@@ -171,6 +173,11 @@ DENIED_COMMANDS = [
     "cat ~",
     "cat '~/outside/secret.txt'",
     'cat "~/outside/secret.txt"',
+    # why: bash ~+ is PWD and ~- is OLDPWD, not <cwd>/~+ inside the project
+    "cd BASE/outside && cat ~+/secret.txt",
+    "cd BASE/outside && cd BASE/proj && cat ~-/secret.txt",
+    "cd BASE/outside && echo x > ~+/secret.txt",
+    "cat ~1/secret.txt",
     "cat escape/secret.txt",
     "cd sub && cat ../../outside/secret.txt",
     "cd BASE/outside && cat secret.txt",
