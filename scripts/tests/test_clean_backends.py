@@ -50,7 +50,9 @@ def _install_excludes(backend: str) -> str:
     return "\n".join([header.group(0), 'DEFAULT_LOCAL_AGENTS="agents"', *calls])
 
 
-@pytest.mark.parametrize("backend", ["claude", "copilot", "gemini", "antigravity"])
+@pytest.mark.parametrize(
+    "backend", ["claude", "copilot", "gemini", "antigravity", "codex"]
+)
 def test_backend_clean_restores_exclude(tmp_path, backend):
     local = _repo(tmp_path / "repo")
     before = _exclude_lines(local)

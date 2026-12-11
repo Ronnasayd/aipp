@@ -24,9 +24,11 @@ done
 rm -f "$LOCAL/$DEFAULT_FOLDER/hooks.json" "$LOCAL/$DEFAULT_FOLDER/hooks.env"
 ########################################################################################
 git_unexclude \
+    "$DEFAULT_FOLDER/config.toml" \
     "$DEFAULT_FOLDER/hooks.json" \
     "$DEFAULT_FOLDER/hooks.env" \
     "$DEFAULT_FOLDER/skills/*" \
-    "$DEFAULT_FOLDER/instructions/*"
+    "$DEFAULT_FOLDER/instructions/*" \
+    ".claude/instructions/*"
 ########################################################################################
 echo "Codex symlinks cleaned."
