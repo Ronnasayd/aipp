@@ -30,6 +30,14 @@ skills:
     web, synthesizes findings, and delivers cited reports with source attribution.
     Use when the user wants thorough research on any topic with evidence and citations.
 - name:
+  - sd-lean
+  description: 'Plan, build and review a feature end to end with tlc-spec-lean 3.x
+    (Plan -> Build -> Review): one reviewed plan approved by the user, slice-by-slice
+    build with migration, quality, docs and UI regression layers, then tlc-spec-lean''s
+    fresh-sub-agent review and one fix pass. No checks.md, proofs or gate. Use when
+    user says ''sd-lean'', ''lean feature'', ''spec-lean this feature'', ''plan and
+    build lean'', or ''continue the lean feature''.'
+- name:
   - modular-monolith-decomposer
   description: Decomposes a system description into Modular Monolith modules using
     Domain-Driven Design (DDD) principles. Produces a bounded context map, data ownership
@@ -334,9 +342,9 @@ skills:
     or 'rebase is failing with conflicts'.
 - name:
   - sd-lean-execute
-  description: Build and verify a lean feature (tlc-plan + tlc-implement) with slice-by-slice Build,
-    a docs sync, a UI regression gate, proofs and an independent Verifier, ending
-    at a green validate_verification.py. Use when user says 'execute lean feature',
+  description: Build and verify a lean feature (tlc-plan + tlc-implement) with slice-by-slice
+    Build, a docs sync, a UI regression gate, proofs and an independent Verifier,
+    ending at a green validate_verification.py. Use when user says 'execute lean feature',
     'build this lean plan', 'sd-lean-execute', 'run the checks for this feature',
     or 'continue the lean build'.
 - name:
@@ -385,9 +393,9 @@ skills:
     'register this feature in taskmaster'.
 - name:
   - sd-lean-planning
-  description: Generate a lean feature plan with tlc-plan and an independent
-    review, stopping at frozen, proof-backed checks with no task breakdown. Use when
-    user says 'lean plan', 'plan this feature lean', 'plan with spec-lean', 'sd-lean-planning',
+  description: Generate a lean feature plan with tlc-plan and an independent review,
+    stopping at frozen, proof-backed checks with no task breakdown. Use when user
+    says 'lean plan', 'plan this feature lean', 'plan with spec-lean', 'sd-lean-planning',
     or wants one reviewed plan and obligations instead of a spec, design and task
     list.
 - name:

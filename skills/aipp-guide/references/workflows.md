@@ -6,23 +6,24 @@ This file lists the default-enabled workflows. For anything else, use `skills-di
 
 ## Choose a workflow
 
-The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-planning`, `sd-lean-execute`, `sd-grilling`, `sd-judge`) set `disable-model-invocation: true`, so an agent cannot start them on its own: the user types the slash command.
+The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-planning`, `sd-lean-execute`, `sd-lean`, `sd-grilling`, `sd-judge`) set `disable-model-invocation: true`, so an agent cannot start them on its own: the user types the slash command.
 
-| Situation                                                     | Run                                          |
-| ------------------------------------------------------------- | -------------------------------------------- |
-| Idea is still unshaped, unsure whether to build it            | `tlc-discover`                               |
-| Plan needs to be pressure-tested through questions            | `/sd-grilling`                               |
-| Unsure if a problem needs a spec, a lean plan or none         | `/sd-judge`                                  |
-| Feature that needs a spec, a design and a task list           | `/sd-planning`, then `/sd-execute`           |
-| Feature that needs one plan and proof-backed checks, no tasks | `/sd-lean-planning`, then `/sd-lean-execute` |
-| See which files a change touches before starting              | `context-map`                                |
-| Audit an existing spec against the code and fix the docs      | `sd-review-spec`                             |
-| Compare technical options                                     | `technical-decision-helper`                  |
-| Break down a large problem                                    | `dynamic-programming-analysis`               |
-| Review a PR                                                   | `the-judge`                                  |
-| Write the PR description                                      | `generate-pr-description`                    |
-| Resolve merge conflicts                                       | `resolve-merge-conflicts`                    |
-| Write or sync docs                                            | `generate-docs`                              |
+| Situation                                                         | Run                                          |
+| ----------------------------------------------------------------- | -------------------------------------------- |
+| Idea is still unshaped, unsure whether to build it                | `tlc-discover`                               |
+| Plan needs to be pressure-tested through questions                | `/sd-grilling`                               |
+| Unsure if a problem needs a spec, a lean plan or none             | `/sd-judge`                                  |
+| Feature that needs a spec, a design and a task list               | `/sd-planning`, then `/sd-execute`           |
+| Feature that needs one plan and proof-backed checks, no tasks     | `/sd-lean-planning`, then `/sd-lean-execute` |
+| Feature that needs one plan and one independent review, no checks | `/sd-lean`                                   |
+| See which files a change touches before starting                  | `context-map`                                |
+| Audit an existing spec against the code and fix the docs          | `sd-review-spec`                             |
+| Compare technical options                                         | `technical-decision-helper`                  |
+| Break down a large problem                                        | `dynamic-programming-analysis`               |
+| Review a PR                                                       | `the-judge`                                  |
+| Write the PR description                                          | `generate-pr-description`                    |
+| Resolve merge conflicts                                           | `resolve-merge-conflicts`                    |
+| Write or sync docs                                                | `generate-docs`                              |
 
 ### Full path: `/sd-planning` then `/sd-execute`
 
@@ -38,6 +39,14 @@ The `sd-*` planning and execution skills (`sd-planning`, `sd-execute`, `sd-lean-
 2. After approval it writes `checks.md` with `tlc-implement` and freezes it with `validate_checks.py`. It stops there and does not build.
 3. A change under roughly three files with no one-way door takes a short path: only `checks.md`, with no persona review.
 4. `/sd-lean-execute` needs `checks.md` passing `validate_checks.py`. It builds slice by slice and applies `caveman:migration` (from the caveman plugin) to slices that change a schema, data, an API, a protocol or config. Then it runs `ponytail-review` (from the ponytail plugin) and commits the fixes. After that it runs `check_proofs.py`, a Verifier and `validate_verification.py`.
+
+### Plan-build-review path: `/sd-lean`
+
+1. `/sd-lean` runs `tlc-spec-lean` 3.x in one skill: Plan, Build, Review. It saves the request in `request.md` first. If the feature folder already exists, it continues from the step that the files show.
+2. It writes `plan.md` and runs the same persona review and the same two `sd-review-spec` rounds as `/sd-lean-planning`. Then it offers the optional `requirements.md` and stops for your approval. This is the only stop.
+3. After approval it builds slice by slice, with one commit for each slice. It applies `caveman:migration` to slices that open a one-way door. Then it runs `ponytail-review`, `generate-docs` and the UI regression gate, and commits all fixes before the review.
+4. A fresh sub-agent reviews the work against `request.md` and `plan.md`. One fix pass follows. There is no `checks.md`, no `check_proofs.py` and no `validate_verification.py`.
+5. A change under roughly three files with no one-way door skips `plan.md` and the `sd-review-spec` rounds. The answers go into `request.md`, which is also the input for the final review.
 
 `/sd-execute` needs the Task Master tag. If the feature was not registered, run `sd-insert-taskmaster` first. The lean path does not use Task Master.
 

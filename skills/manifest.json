@@ -904,6 +904,14 @@
     "skill_md": "sd-judge/SKILL.md",
     "files": []
   },
+  "sd-lean": {
+    "skill_md": "sd-lean/SKILL.md",
+    "files": [
+      "CHECKLIST.md",
+      "references/diagram.md",
+      "references/troubleshooting.md"
+    ]
+  },
   "sd-lean-execute": {
     "skill_md": "sd-lean-execute/SKILL.md",
     "files": [

@@ -8,7 +8,7 @@ effort: high
 
 ## Guide: Technical Spec Review (gaps, inconsistencies, implicit requirements)
 
-Audit spec docs (spec.md, design.md, tasks.md, or tlc-spec-lean's plan.md + checks.md, plus requirements.md, context-map.md, cited ADRs) against real code and the original request, then fix them. Spec = hypothesis, never truth. Verification runs in a fresh-context subagent, never inline ([verifier-loop.md](references/verifier-loop.md)). Ask the user once per round, before any edit (Step 4).
+Audit spec docs (spec.md, design.md, tasks.md, or the lean plan.md (tlc-plan or tlc-spec-lean) + tlc-implement's checks.md, plus requirements.md, context-map.md, cited ADRs) against real code and the original request, then fix them. Spec = hypothesis, never truth. Verification runs in a fresh-context subagent, never inline ([verifier-loop.md](references/verifier-loop.md)). Ask the user once per round, before any edit (Step 4).
 
 Fixed flow: two full verifier rounds. Round 2 is not a formality: a fresh verifier samples a large spec differently and finds what round 1 missed. `report-only` → Steps 1-3, one round, no edits.
 

@@ -36,7 +36,7 @@ When the feature only has `spec.md` (no `tasks.md` -- tlc-spec-driven's auto-siz
 | 6   | Assemble output        | Build tasks.json                                                                                                           | schema + examples in [json-schemas.md](references/json-schemas.md)                                              |
 | 7   | Create + validate      | Run scripts (below)                                                                                                        | file must pass validation before delivery                                                                       |
 
-A tlc-spec-lean feature (`plan.md` and `checks.md`, no `spec.md`) is not registered: the lean path does not use Task Master, and nothing would update its status.
+A lean feature (`plan.md` with `checks.md` or `request.md`, no `spec.md`) is not registered: the lean path does not use Task Master, and nothing would update its status.
 
 ## Spec-only fallback (Step 0.5)
 

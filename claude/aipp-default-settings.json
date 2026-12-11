@@ -178,6 +178,7 @@
     "sd-grilling": true,
     "sd-insert-taskmaster": true,
     "sd-judge": true,
+    "sd-lean": true,
     "sd-lean-execute": true,
     "sd-lean-planning": true,
     "sd-planning": true,
