@@ -1731,15 +1731,13 @@ def _closes_quote(text: str, quote: str) -> bool:
 
     Args:
         text: Text after the opening quote.
-        quote: The opening quote character, ' or ".
+        quote: The opening quote character: ', " or `.
 
     Returns:
         Whether the quoted value ends within text.
     """
-    if quote == "'":
-        return "'" in text
-    # why: consume escape pairs so `\\"` (escaped backslash) still closes
-    return re.match(r'(?:[^"\\]|\\.)*"', text) is not None
+    # why: consume escape pairs so `\\"` closes and `\'` does not
+    return re.match(rf"(?:[^{quote}\\]|\\.)*{quote}", text) is not None
 
 
 def env_key_summary(path: str) -> str:
@@ -1767,12 +1765,38 @@ def env_key_summary(path: str) -> str:
                 continue
             name, raw = m.group(1), m.group(2)
             value = raw.strip()
-            if value[:1] in ("'", '"') and not _closes_quote(value[1:], value[0]):
+            if value[:1] in ("'", '"', "`") and not _closes_quote(value[1:], value[0]):
                 open_quote = value[0]
-            # why: dotenv treats `#` as a comment only after whitespace; `A=#x` is set
-            empty = value in ("", "''", '""') or re.match(r"\s+#", raw) is not None
+            # why: an empty quoted value reads as blank; dotenv treats `#` as a
+            # comment only after whitespace, so `A=#x` is set
+            rest = re.sub(r"^\s*(?:''|\"\"|``)", " ", raw)
+            empty = not rest.strip() or re.match(r"\s+#", rest) is not None
             keys.append(f"{name} ({'empty' if empty else 'set'})")
     return ", ".join(keys)
+
+
+def _env_keys_note(resolved: str) -> str:
+    """Build the deny-reason suffix naming a dotenv file's keys.
+
+    Args:
+        resolved: Normalized, symlink-resolved path of the denied file.
+
+    Returns:
+        "; values hidden, keys defined: ..." or "" when keys can't be listed.
+    """
+    # hazard: this runs on the deny path; any exception here would exit 1,
+    # which Claude Code treats as non-blocking and lets the read run.
+    try:
+        # invariant: names only for a regular file the boundary check admits;
+        # MCP paths reach deny() before that check, and a FIFO would hang open().
+        if os.path.isfile(resolved) and (
+            is_within_project(resolved) or is_allowed(resolved, needs="r")
+        ):
+            keys = env_key_summary(resolved)
+            return f"; values hidden, keys defined: {keys or 'none'}"
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.debug("Could not list keys of %s", resolved)
+    return ""
 
 
 def deny(file_path: str, pattern: str, source: str) -> None:
@@ -1797,13 +1821,7 @@ def deny(file_path: str, pattern: str, source: str) -> None:
     else:
         reason = f"matches protected pattern '{pattern}'"
         if pattern in ENV_PATTERNS:
-            # hazard: this runs on the deny path; any exception here would exit
-            # 1, which Claude Code treats as non-blocking and lets the read run.
-            try:
-                keys = env_key_summary(resolved)
-                reason += f"; values hidden, keys defined: {keys or 'none'}"
-            except Exception:  # pylint: disable=broad-exception-caught
-                logger.debug("Could not list keys of %s", resolved)
+            reason += _env_keys_note(resolved)
         if resolved != file_path:
             reason += f" (resolved: {resolved})"
     print(  # noqa: T201 - hook protocol: decision JSON goes on stderr
