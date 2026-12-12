@@ -537,7 +537,7 @@ SHIPPED = {
 
 @pytest.mark.parametrize("skill", sorted(SHIPPED))
 def test_shipped_rules(skill: str) -> None:
-    """Criterion 26: each RULES.md parses; stage-0 rules of paused skills skippable."""
+    """Criterion 26: each RULES.md parses; paused skills' stage 0 is skippable."""
     text = (REPO / "skills" / skill / "RULES.md").read_text(encoding="utf-8")
     stages = skill_rules.parse_rules(text)
     n_stages, expected = SHIPPED[skill]
@@ -547,7 +547,9 @@ def test_shipped_rules(skill: str) -> None:
         assert rules[rule_id] == require
     if n_stages > 1:
         assert all(r["skippable"] for r in stages[0])
-    assert text.split("---", 2)[2].strip(), "old checklist text kept as body"
+    assert not text.split("---", 2)[2].strip(), (
+        "frontmatter only; SKILL.md holds the detail"
+    )
 
 
 def test_checklists_gone_and_manifest_lists_rules() -> None:
