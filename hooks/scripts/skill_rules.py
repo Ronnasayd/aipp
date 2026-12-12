@@ -8,6 +8,7 @@ stage has no proof.
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import fnmatch
 import json
@@ -17,11 +18,12 @@ import re
 import shlex
 import sys
 import tempfile
-from typing import Any
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
+from typing import TYPE_CHECKING
+
 from utils import (
     bump_loop_count,
     detect_skill,
@@ -34,6 +36,9 @@ from utils import (
     read_loop_count,
     split_on_operators,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 LOG = get_hooks_logger("SkillRules")
 
@@ -53,16 +58,6 @@ SKIP_SYNTAX = (
 
 class RulesError(ValueError):
     """RULES.md cannot be used."""
-
-
-def skills_root() -> Path:
-    """Directory holding the installed skills.
-
-    Returns:
-        Path: $CLAUDE_PROJECT_DIR/.claude/skills, or .claude/skills relative to cwd.
-    """
-    base = os.environ.get("CLAUDE_PROJECT_DIR")
-    return (Path(base) if base else Path()) / ".claude" / "skills"
 
 
 def state_path(session_id: str) -> Path:
@@ -89,7 +84,7 @@ def find_rules(skill: str) -> Path | None:
     Returns:
         Path | None: the RULES.md path, or None when the skill has none.
     """
-    root = skills_root()
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR", ".")) / ".claude" / "skills"
     for name in dict.fromkeys((skill, skill.rsplit(":", 1)[-1])):
         candidate = root / name / "RULES.md"
         if candidate.is_file():
@@ -238,10 +233,7 @@ def proof_matches(proof: str, payload: dict) -> bool:
     Returns:
         bool: True when the tool call is evidence for the proof.
     """
-    match = PROOF_RE.match(proof)
-    if not match:
-        return False
-    kind, arg = match.groups()
+    kind, arg = PROOF_RE.match(proof).groups()  # type: ignore[union-attr]
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
     return MATCHERS[kind](arg, tool, tool_input)
@@ -290,47 +282,30 @@ def _path_matches(glob: str, path: str) -> bool:
     return any(fnmatch.fnmatchcase(c, glob) for c in candidates)
 
 
-class Locked:
-    """Exclusive lock around one read-modify-write of the session state."""
+@contextlib.contextmanager
+def locked(path: Path) -> Iterator[Path]:
+    """Hold an exclusive lock around one read-modify-write of the session state.
 
-    def __init__(self, path: Path) -> None:
-        """Remember the state path; the lock file sits beside it."""
-        self.path = path
-        self._fd: Any = None
+    Args:
+        path: session state path; the lock file sits beside it.
 
-    def __enter__(self) -> Locked:
-        """Take the exclusive lock."""
-        self._fd = Path(f"{self.path}.lock").open("a", encoding="utf-8")
-        fcntl.flock(self._fd, fcntl.LOCK_EX)
-        return self
+    Yields:
+        Path: the same state path.
+    """
+    with Path(f"{path}.lock").open("a", encoding="utf-8") as fd:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield path
 
-    def __exit__(self, *_exc: object) -> None:
-        """Release the lock."""
-        fcntl.flock(self._fd, fcntl.LOCK_UN)
-        self._fd.close()
 
-    def load(self) -> dict:
-        """Read the state.
+def _load(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
 
-        Returns:
-            dict: current state, {} when absent or unreadable.
-        """
-        try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return {}
 
-    def save(self, state: dict) -> None:
-        """Persist state.
-
-        Args:
-            state: the whole session state.
-        """
-        self.path.write_text(json.dumps(state), encoding="utf-8")
-
-    def clear(self) -> None:
-        """Delete the state file."""
-        self.path.unlink(missing_ok=True)
+def _save(path: Path, state: dict) -> None:
+    path.write_text(json.dumps(state), encoding="utf-8")
 
 
 def _missing(rule: dict, proofs: set[str]) -> str:
@@ -359,11 +334,12 @@ def activate(state_file: Path, skill: str, payload: dict) -> str | None:
         stages = parse_rules(rules_path.read_text(encoding="utf-8"))
     except RulesError as exc:
         return f"{rules_path} is invalid and was not activated: {exc}"
-    with Locked(state_file) as lock:
-        state = lock.load()
+    with locked(state_file) as lock:
+        state = _load(lock)
         if state.get("rules_path") == str(rules_path):
             return None
-        lock.save(
+        _save(
+            lock,
             {
                 "skill": skill,
                 "rules_path": str(rules_path),
@@ -372,7 +348,7 @@ def activate(state_file: Path, skill: str, payload: dict) -> str | None:
                 "proofs": [],
                 "skips": {},
                 "reminded": [],
-            }
+            },
         )
     reset_count(payload)
     lines = [
@@ -406,8 +382,8 @@ def record_proofs(state_file: Path, payload: dict) -> None:
         state_file: session state path.
         payload: PostToolUse payload.
     """
-    with Locked(state_file) as lock:
-        state = lock.load()
+    with locked(state_file) as lock:
+        state = _load(lock)
         if not state:
             return
         proofs = set(state["proofs"])
@@ -416,7 +392,7 @@ def record_proofs(state_file: Path, payload: dict) -> None:
                 proofs.update(p for p in rule["require"] if proof_matches(p, payload))
         if proofs != set(state["proofs"]):
             state["proofs"] = sorted(proofs)
-            lock.save(state)
+            _save(lock, state)
 
 
 def pending_rules(state: dict, stage: int) -> list[dict]:
@@ -495,14 +471,14 @@ def _block_reason(state: dict, pending: list[dict], refused: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _finish(lock: Locked, payload: dict, out: dict | None = None) -> dict | None:
-    lock.clear()
+def _finish(lock: Path, payload: dict, out: dict | None = None) -> dict | None:
+    lock.unlink(missing_ok=True)
     reset_count(payload)
     return out
 
 
 def evaluate_stage(
-    lock: Locked, state: dict, payload: dict, refused: list[str]
+    lock: Path, state: dict, payload: dict, refused: list[str]
 ) -> dict | None:
     """Decide the Stop for the current stage, advancing past started ones.
 
@@ -529,14 +505,14 @@ def evaluate_stage(
                 return _finish(lock, payload, {"systemMessage": msg})
             bump_loop_count(root, LOOP_NAMESPACE, key, count)
             state["reminded"] = sorted({*state["reminded"], stage})
-            lock.save(state)
+            _save(lock, state)
             return {
                 "decision": "block",
                 "reason": _block_reason(state, pending, refused),
             }
         if _reminders(state, stage) and stage not in state["reminded"]:
             state["reminded"].append(stage)
-            lock.save(state)
+            _save(lock, state)
             lines = [
                 "Reminders before you stop:",
                 *map(_rule_line, _reminders(state, stage)),
@@ -547,7 +523,7 @@ def evaluate_stage(
         state["stage"] = stage + 1
         reset_count(payload)
         if not stage_started(state, stage + 1):
-            lock.save(state)
+            _save(lock, state)
             return None
 
 
@@ -562,14 +538,13 @@ def on_stop(state_file: Path, payload: dict) -> dict | None:
         dict | None: hook output, or None to let the stop through silently.
     """
     message = str(get_by_key(payload, "last_assistant_message") or "")
-    with Locked(state_file) as lock:
-        state = lock.load()
+    with locked(state_file) as lock:
+        state = _load(lock)
         if not state:
             return None
-        state.setdefault("reminded", [])
         refused = record_skips(state, message)
         if BLOCKED_RE.search(message):
-            lock.save(state)
+            _save(lock, state)
             return None
         return evaluate_stage(lock, state, payload, refused)
 
