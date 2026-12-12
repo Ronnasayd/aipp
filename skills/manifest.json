@@ -333,6 +333,10 @@
     "skill_md": "deep-research-web/SKILL.md",
     "files": []
   },
+  "dependabot-triage": {
+    "skill_md": "dependabot-triage/SKILL.md",
+    "files": ["references/ecosystems.md", "scripts/test_pr.sh"]
+  },
   "design-image-diff": {
     "skill_md": "design-image-diff/SKILL.md",
     "files": []

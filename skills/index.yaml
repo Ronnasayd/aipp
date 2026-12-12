@@ -893,6 +893,17 @@ skills:
     Covers standalone skills and MCP-enhanced workflows. Do NOT use for creating subagents
     (use subagent-creator) or technical design documents (use create-technical-design-doc).
 - name:
+  - dependabot-triage
+  description: Triage and land open Dependabot (or Renovate) pull requests without
+    breaking the app, for any language or package manager - inventory the PRs, prove
+    CI actually tests each manifest directory, test every bump in an isolated worktree
+    against a baseline, review major bumps, land them one by one or as one consolidated
+    PR, then add the CI coverage, grouped dependabot.yml and required checks that
+    keep it safe. Use when user says 'check the dependabot PRs', 'review dependabot
+    pull requests', 'merge dependency updates safely', 'are these dependabot PRs safe',
+    'clean up dependabot PRs', or 'how do I handle dependabot without breaking the
+    app'.
+- name:
   - create-task-spec
   description: A skill for creating structured task specifications based on detailed
     analysis of the provided task description. Use this skill to generate comprehensive
