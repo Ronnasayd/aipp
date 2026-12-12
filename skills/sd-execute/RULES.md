@@ -1,39 +1,39 @@
 ---
 rules:
-- id: implement
-  require:
-  - command(git commit)
-  step: '3. Run tlc-spec-driven Execute: one commit per task'
-- id: proofs
-  require:
-  - command(check_proofs.py)
-  step: 3. check_proofs.py on the feature
-- id: gate
-  require:
-  - command(validate_verification.py)
-  step: 3. validate_verification.py exits 0
-- id: quality
-  require:
-  - skill(ponytail-review)
-  skippable: true
-  step: 6. ponytail-review once, scoped to this run's commits
-- id: docs
-  require:
-  - skill(generate-docs)
-  skippable: true
-  step: 7. generate-docs update mode (skip if nothing doc-worthy)
-- id: taskmaster-sync
-  step: 4-5. Sync taskmaster status per task and on the Verifier outcome
-- id: ui-gate
-  step: 8. UI touched -> Playwright golden path + edge cases
-- id: memory
-  step: 10. Durable memory worth saving? -> ai-memory-durable-pages
+  - id: implement
+    require:
+      - command(git commit)
+    step: "3. Run tlc-spec-driven Execute: one commit per task"
+  - id: proofs
+    require:
+      - command(check_proofs.py)
+    step: 3. check_proofs.py on the feature
+  - id: gate
+    require:
+      - command(validate_verification.py)
+    step: 3. validate_verification.py exits 0
+  - id: quality
+    require:
+      - skill(ponytail-review)
+    skippable: true
+    step: 6. ponytail-review once, scoped to this run's commits
+  - id: docs
+    require:
+      - skill(generate-docs)
+    skippable: true
+    step: 7. generate-docs update mode (skip if nothing doc-worthy)
+  - id: taskmaster-sync
+    step: 4-5. Sync taskmaster status per task and on the Verifier outcome
+  - id: ui-gate
+    step: 8. UI touched -> Playwright golden path + edge cases
+  - id: memory
+    step: 10. Durable memory worth saving? -> ai-memory-durable-pages
 ---
 
 Checklist for `sd-execute` skill, sequential:
 
 1. **Validate tag** — check `.specs/features/{TAG}/spec.md` exists + matching tag in `.taskmaster/tasks/tasks.json`. Missing spec → stop, report. Missing taskmaster tag → tell user run `sd-insert-taskmaster` first, or proceed w/o sync.
-2. **Read spec-driven skill** — read `skills/tlc-spec-driven/SKILL.md` + `references/implement.md` once. Load execution conventions (auto-sizing, batching threshold, Verifier contract).
+2. **Read spec-driven skill** — read `skills/tech-leads-club/tlc-spec-driven/SKILL.md` + `references/implement.md` once. Load execution conventions (auto-sizing, batching threshold, Verifier contract).
 3. **Run Execute phase** — invoke tlc-spec-driven's Execute unmodified (auto-sized: inline Small/Medium, sub-agent batch ~7-8 tasks Large/Complex, always-on Verifier). No wave-parallel, no worktree isolation, no extra evaluator loop. Task changes schema, persisted data, public API, protocol or config → also apply `caveman:migration` to it (rollback path, expand/migrate/verify/contract, no implicit destructive step); skip silently if not installed.
 4. **Sync taskmaster per unit** — after each task/batch commits, call `set_task_status` (tag required). Incremental, not batched at end.
 5. **Sync on Verifier outcome** — PASS: tasks stay `done`. Gap found → fix task syncs back `pending`/`blocked`, re-sync `done` after fix commit.
