@@ -26,7 +26,7 @@ Merge, close, push, branch protection, repo settings = outward-facing → need u
 3. **Baseline.** Run the project's test command on a clean default-branch worktree, same place you test PRs. Record failures: these are pre-existing (env, path, flaky), not bump failures.
 
    ```bash
-   git worktree add --detach /tmp/dep-base HEAD
+   git fetch -q origin && git worktree add --detach /tmp/dep-base origin/<default>
    ```
 
 4. **Test each PR isolated.** `scripts/test_pr.sh <pr> '<cmd>'` runs `<cmd>` in a throwaway worktree of the PR. `<cmd>` = frozen install + tests (or import/start smoke if dir has no tests) for the dir the PR touches. Install commands: `references/ecosystems.md`. Never `--frozen` skipped: test the lockfile as committed.
@@ -47,15 +47,19 @@ Merge, close, push, branch protection, repo settings = outward-facing → need u
 8. **Prevent.** In the landing PR or a follow-up:
    - CI job per uncovered manifest dir: frozen install + tests/smoke.
    - `.github/dependabot.yml`: one entry per ecosystem, `directories:` list all manifest dirs, `groups` with `update-types: [minor, patch]` (majors stay separate PRs), `schedule.interval: weekly`.
-   - Branch protection: required checks = test jobs (names exactly as in workflow), `enforce_admins` off unless user wants; enable `allow_auto_merge`. Then patches: `gh pr merge <N> --auto --squash`.
-   ```bash
-   gh api -X PUT repos/OWNER/REPO/branches/BRANCH/protection --input - <<'EOF'
-   {"required_status_checks":{"strict":false,"contexts":["test-job"]},"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}
-   EOF
-   gh api -X PATCH repos/OWNER/REPO -F allow_auto_merge=true
-   ```
-   Existing protection/rulesets: read first (`gh api .../protection`, `.../rulesets`), merge contexts, never overwrite blindly.
+   - Branch protection: required checks = test jobs (names exactly as in workflow); enable `allow_auto_merge`. Then patches: `gh pr merge <N> --auto --squash`. Read existing protection/rulesets first (`gh api .../protection`, `.../rulesets`); never drop existing reviews, restrictions or `enforce_admins`.
+     - Branch already protected: only add contexts (404 = status checks off → GET protection, PUT it back unchanged except `required_status_checks`).
+     ```bash
+     gh api -X POST repos/OWNER/REPO/branches/BRANCH/protection/required_status_checks/contexts -f 'contexts[]=test-job'
+     ```
+     - Unprotected branch only: full PUT.
+     ```bash
+     gh api -X PUT repos/OWNER/REPO/branches/BRANCH/protection --input - <<'EOF'
+     {"required_status_checks":{"strict":false,"contexts":["test-job"]},"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}
+     EOF
+     ```
+     Then: `gh api -X PATCH repos/OWNER/REPO -F allow_auto_merge=true`.
 
 ## Report
 
-Table: PR · package old→new · dir · result (PASS / baseline-only fail / real break) · action. Then: what CI now covers, what stays untested (e.g. smoke = import only), pre-existing failures not investigated.
+Table: PR · package old→new · dir · result (PASS / baseline-only fail / real break) · action. Then: what CI now covers, what stays untested (e.g. smoke = import only), pre-existing failures not investigated. Cleanup: `git worktree remove --force /tmp/dep-base`.
