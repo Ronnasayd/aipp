@@ -358,3 +358,123 @@ def test_concurrent_writers_keep_every_proof(project: Path) -> None:
     for proc in procs:
         proc.join()
     assert len(json.loads(path.read_text())["proofs"]) == 8
+
+
+STAGED_RULES = """---
+rules:
+  - id: plan
+    require: ["command(validate_plan.py)"]
+    skippable: true
+    step: "Plan"
+  - pause: plan approval
+  - id: build
+    require: ["command(git commit)"]
+    step: "Build"
+  - id: docs
+    require: ["skill(generate-docs)"]
+    skippable: true
+    step: "Docs"
+  - id: memory
+    step: "Memory"
+---
+"""
+
+
+def stop(message: str = "done") -> dict:
+    """Stop payload with a final message."""
+    return {"hook_event_name": "Stop", "last_assistant_message": message}
+
+
+@pytest.fixture(name="staged")
+def staged_fixture(monkeypatch, capsys, project) -> Path:
+    """A two-stage skill, activated."""
+    add_skill(project, "sd-lean", STAGED_RULES)
+    run(monkeypatch, capsys, skill_call("sd-lean"))
+    return project
+
+
+def test_pause_allows_stop_and_advances(monkeypatch, capsys, staged) -> None:
+    """Criteria 18, 19: stage 0 proven, stage 1 untouched → allow at the pause."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    assert run(monkeypatch, capsys, stop()) == {}
+    assert state()["stage"] == 1
+    out = run(monkeypatch, capsys, stop())
+    assert (
+        "- build: Build" in out["reason"]
+        and "plan" not in out["reason"].split("\n", 1)[1]
+    )
+
+
+def test_stage_zero_blocks_without_later_rules(monkeypatch, capsys, staged) -> None:
+    """Criterion 19: only the current stage is required."""
+    out = run(monkeypatch, capsys, stop())
+    assert "- plan: Plan" in out["reason"] and "build" not in out["reason"]
+
+
+def test_past_the_pause_is_checked_in_same_stop(monkeypatch, capsys, staged) -> None:
+    """Criterion 18: next stage already has a proof → keep checking it."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f && git commit -m x"))
+    out = run(monkeypatch, capsys, stop())
+    assert state()["stage"] == 1
+    assert "- docs: Docs (needs skill(generate-docs))" in out["reason"]
+    assert "Reminders:\n- memory: Memory" in out["reason"]
+    assert "Skippable: docs." in out["reason"]
+
+
+def test_reminders_block_once_then_clear(monkeypatch, capsys, staged) -> None:
+    """Criteria 20, 8: proven stage with unshown reminders blocks once."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f && git commit -m x"))
+    run(monkeypatch, capsys, skill_call("generate-docs"))
+    out = run(monkeypatch, capsys, stop())
+    assert out["reason"] == "Reminders before you stop:\n- memory: Memory"
+    assert run(monkeypatch, capsys, stop()) == {}
+    assert state() == {}
+
+
+def test_rule_skip_on_skippable_only(monkeypatch, capsys, staged) -> None:
+    """Criterion 21: skippable waived; non-skippable refused; empty reason ignored."""
+    assert run(monkeypatch, capsys, stop("RULE_SKIP: plan — resume")) == {}
+    assert state()["skips"] == {"plan": "resume"}
+    out = run(monkeypatch, capsys, stop("RULE_SKIP: build - nope\nRULE_SKIP: docs —"))
+    assert "build is not skippable" in out["reason"]
+    assert "docs" in state()["stages"][1][1]["id"] and "docs" not in state()["skips"]
+
+
+@pytest.mark.parametrize(
+    ("message", "allowed"),
+    [
+        ("BLOCKED / TRIED / NEED\nx", True),
+        ("**BLOCKED**: x\nTRIED: y\nNEED: z", True),
+        ("- blocked on y", True),
+        ("this is not BLOCKED here", False),
+    ],
+)
+def test_blocked_line_allows_and_keeps(
+    monkeypatch, capsys, staged, message, allowed
+) -> None:
+    """Criterion 22: a line starting BLOCKED lets the stop through, state kept."""
+    out = run(monkeypatch, capsys, stop(message))
+    assert (out == {}) is allowed
+    assert state()["stage"] == 0
+
+
+def test_cap_warns_and_clears(monkeypatch, capsys, staged) -> None:
+    """Criteria 23, 24: 2 blocks, then systemMessage; BLOCKED does not count."""
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    run(monkeypatch, capsys, stop("BLOCKED / TRIED / NEED"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    out = run(monkeypatch, capsys, stop())
+    assert "plan" in out["systemMessage"]
+    assert state() == {}
+
+
+def test_count_resets_on_advance_and_activation(monkeypatch, capsys, staged) -> None:
+    """Criterion 24: advancing a stage or activating another skill zeroes the count."""
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop("RULE_SKIP: plan — resume"))
+    assert state()["stage"] == 1
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"

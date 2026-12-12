@@ -31,6 +31,7 @@ from utils import (
     get_session_id_short,
     minify_json,
     project_dir,
+    read_loop_count,
     split_on_operators,
 )
 
@@ -38,6 +39,11 @@ LOG = get_hooks_logger("SkillRules")
 
 LOOP_NAMESPACE = "skill-rules-loop"
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
+MAX_BLOCKS = 2
+SKIP_RE = re.compile(
+    r"^\s*RULE_SKIP:\s*([A-Za-z0-9_-]+)\s*(?:—|:|\s-)\s*(\S.*)$", re.MULTILINE
+)
+BLOCKED_RE = re.compile(r"^[\s#*-]*BLOCKED\b", re.MULTILINE | re.IGNORECASE)
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 PROOF_RE = re.compile(r"^(skill|command|subagent|file|tool)\((.+)\)$")
 SKIP_SYNTAX = (
@@ -365,6 +371,7 @@ def activate(state_file: Path, skill: str, payload: dict) -> str | None:
                 "stage": 0,
                 "proofs": [],
                 "skips": {},
+                "reminded": [],
             }
         )
     reset_count(payload)
@@ -432,6 +439,118 @@ def pending_rules(state: dict, stage: int) -> list[dict]:
     ]
 
 
+def record_skips(state: dict, message: str) -> list[str]:
+    """Record RULE_SKIP lines for skippable rules.
+
+    Args:
+        state: session state, updated in place.
+        message: the agent's last message.
+
+    Returns:
+        list[str]: ids named in RULE_SKIP lines that are not skippable.
+    """
+    rules = {r["id"]: r for stage in state["stages"] for r in stage}
+    refused = []
+    for rule_id, reason in SKIP_RE.findall(message):
+        rule = rules.get(rule_id)
+        if rule and rule["skippable"]:
+            state["skips"][rule_id] = reason.strip()
+        elif rule:
+            refused.append(rule_id)
+    return refused
+
+
+def stage_started(state: dict, stage: int) -> bool:
+    """Whether any rule of a stage already has a proof or a skip.
+
+    Args:
+        state: session state.
+        stage: stage index.
+
+    Returns:
+        bool: True when the agent already worked on that stage.
+    """
+    proofs = set(state["proofs"])
+    return any(
+        r["id"] in state["skips"] or proofs & set(r["require"])
+        for r in state["stages"][stage]
+    )
+
+
+def _reminders(state: dict, stage: int) -> list[dict]:
+    return [r for r in state["stages"][stage] if not r["require"]]
+
+
+def _block_reason(state: dict, pending: list[dict], refused: list[str]) -> str:
+    proofs = set(state["proofs"])
+    lines = [f"Skill {state['skill']} rules not done ({state['rules_path']}):"]
+    lines += [f"{_rule_line(r)} (needs {_missing(r, proofs)})" for r in pending]
+    lines += [f"{rule_id} is not skippable" for rule_id in refused]
+    reminders = _reminders(state, state["stage"])
+    if reminders:
+        lines += ["Reminders:", *map(_rule_line, reminders)]
+    skippable = [r["id"] for r in pending if r["skippable"]]
+    if skippable:
+        lines.append(f"Skippable: {', '.join(skippable)}. {SKIP_SYNTAX}")
+    return "\n".join(lines)
+
+
+def _finish(lock: Locked, payload: dict, out: dict | None = None) -> dict | None:
+    lock.clear()
+    reset_count(payload)
+    return out
+
+
+def evaluate_stage(
+    lock: Locked, state: dict, payload: dict, refused: list[str]
+) -> dict | None:
+    """Decide the Stop for the current stage, advancing past started ones.
+
+    Args:
+        lock: held state lock.
+        state: session state.
+        payload: Stop payload.
+        refused: RULE_SKIP ids that were not skippable.
+
+    Returns:
+        dict | None: hook output, or None to let the stop through.
+    """
+    while True:
+        stage = state["stage"]
+        pending = pending_rules(state, stage)
+        if pending:
+            root, key = project_dir(payload), _count_key(payload)
+            count = read_loop_count(root, LOOP_NAMESPACE, key) + 1
+            if count > MAX_BLOCKS:
+                names = ", ".join(r["id"] for r in pending)
+                msg = (
+                    f"Skill {state['skill']} rules left undone: {names}; rules cleared."
+                )
+                return _finish(lock, payload, {"systemMessage": msg})
+            bump_loop_count(root, LOOP_NAMESPACE, key, count)
+            state["reminded"] = sorted({*state["reminded"], stage})
+            lock.save(state)
+            return {
+                "decision": "block",
+                "reason": _block_reason(state, pending, refused),
+            }
+        if _reminders(state, stage) and stage not in state["reminded"]:
+            state["reminded"].append(stage)
+            lock.save(state)
+            lines = [
+                "Reminders before you stop:",
+                *map(_rule_line, _reminders(state, stage)),
+            ]
+            return {"decision": "block", "reason": "\n".join(lines)}
+        if stage == len(state["stages"]) - 1:
+            return _finish(lock, payload)
+        state["stage"] = stage + 1
+        reset_count(payload)
+        if not stage_started(state, stage + 1):
+            lock.save(state)
+            return None
+
+
 def on_stop(state_file: Path, payload: dict) -> dict | None:
     """Decide the Stop.
 
@@ -442,20 +561,17 @@ def on_stop(state_file: Path, payload: dict) -> dict | None:
     Returns:
         dict | None: hook output, or None to let the stop through silently.
     """
+    message = str(get_by_key(payload, "last_assistant_message") or "")
     with Locked(state_file) as lock:
         state = lock.load()
         if not state:
             return None
-        stage = state["stage"]
-        pending = pending_rules(state, stage)
-        if not pending:
-            lock.clear()
-            reset_count(payload)
+        state.setdefault("reminded", [])
+        refused = record_skips(state, message)
+        if BLOCKED_RE.search(message):
+            lock.save(state)
             return None
-        proofs = set(state["proofs"])
-        lines = [f"Skill {state['skill']} rules not done ({state['rules_path']}):"]
-        lines += [f"{_rule_line(r)} (needs {_missing(r, proofs)})" for r in pending]
-        return {"decision": "block", "reason": "\n".join(lines)}
+        return evaluate_stage(lock, state, payload, refused)
 
 
 def main() -> None:
