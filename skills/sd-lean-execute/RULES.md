@@ -12,6 +12,18 @@ rules:
   - id: gate
     require: ["command(validate_verification.py)"]
     step: "Gate — validate_verification.py exits 0"
+  - id: quality
+    require: ["skill(ponytail-review)"]
+    skippable: true
+    step: "Quality review — ponytail-review once, scoped to run commits"
+  - id: docs
+    require: ["skill(generate-docs)"]
+    skippable: true
+    step: "Sync docs — generate-docs update mode (skip if nothing doc-worthy)"
+  - id: ui-gate
+    step: "UI regression gate — Playwright on screens the feature did not set out to change"
+  - id: memory
+    step: "Save permanent memory — ai-memory-durable-pages, only what the next session cannot rediscover"
 ---
 
 Checklist for `sd-lean-execute` skill, sequential:

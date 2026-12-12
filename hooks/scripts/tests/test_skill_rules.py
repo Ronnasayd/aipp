@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+import re
 import tempfile
 
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
@@ -478,3 +479,82 @@ def test_count_resets_on_advance_and_activation(monkeypatch, capsys, staged) -> 
     assert run(monkeypatch, capsys, stop())["decision"] == "block"
     run(monkeypatch, capsys, skill_call("sd-lean-execute"))
     assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
+REPO = Path(__file__).parents[3]
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("no frontmatter", "no frontmatter"),
+        ("---\nrules: [\n---\n", "invalid YAML"),
+        ("---\nrules: []\n---\n", "no rules"),
+        ("---\nother: 1\n---\n", "no rules"),
+        ("---\nrules:\n  - step: x\n---\n", "exactly one of id or pause"),
+        ("---\nrules:\n  - id: a\n    pause: p\n---\n", "exactly one of id or pause"),
+        ("---\nrules:\n  - id: a\n  - id: a\n---\n", "duplicate id a"),
+        ("---\nrules:\n  - id: a\n    require: x\n---\n", "require must be a list"),
+        ("---\nrules:\n  - id: a\n    skippable: 'yes'\n---\n", "skippable must be"),
+        ("---\nrules:\n  - pause: p\n  - id: a\n---\n", "pause must sit"),
+        ("---\nrules:\n  - id: a\n  - pause: p\n---\n", "pause must sit"),
+        (
+            "---\nrules:\n  - id: a\n  - pause: p\n  - pause: q\n  - id: b\n---\n",
+            "pause",
+        ),
+        (
+            '---\nrules:\n  - id: a\n    require: ["gate(lint)"]\n---\n',
+            "unknown proof gate(lint)",
+        ),
+    ],
+)
+def test_parse_errors(text: str, error: str) -> None:
+    """Criterion 25: every malformed shape is rejected with its reason."""
+    with pytest.raises(skill_rules.RulesError, match=re.escape(error)):
+        skill_rules.parse_rules(text)
+
+
+def test_invalid_rules_keep_previous_state(monkeypatch, capsys, project) -> None:
+    """Criterion 25: invalid file → not activated, previous state kept."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    bad = add_skill(
+        project, "broken", '---\nrules:\n  - id: a\n    require: ["gate(x)"]\n---\n'
+    )
+    out = run(monkeypatch, capsys, skill_call("broken"))
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert str(bad) in context and "unknown proof gate(x)" in context
+    assert state()["skill"] == "sd-lean-execute"
+
+
+SHIPPED = {
+    "sd-lean": (2, {"build": ["command(git commit)"], "ui-gate": [], "memory": []}),
+    "sd-lean-planning": (2, {"checks": ["command(validate_checks.py)"]}),
+    "sd-planning": (3, {"spec-review": ["skill(sd-review-spec)"]}),
+    "sd-execute": (1, {"implement": ["command(git commit)"], "taskmaster-sync": []}),
+    "sd-lean-execute": (1, {"quality": ["skill(ponytail-review)"], "memory": []}),
+}
+
+
+@pytest.mark.parametrize("skill", sorted(SHIPPED))
+def test_shipped_rules(skill: str) -> None:
+    """Criterion 26: each RULES.md parses; stage-0 rules of paused skills skippable."""
+    text = (REPO / "skills" / skill / "RULES.md").read_text(encoding="utf-8")
+    stages = skill_rules.parse_rules(text)
+    n_stages, expected = SHIPPED[skill]
+    assert len(stages) == n_stages
+    rules = {r["id"]: r["require"] for stage in stages for r in stage}
+    for rule_id, require in expected.items():
+        assert rules[rule_id] == require
+    if n_stages > 1:
+        assert all(r["skippable"] for r in stages[0])
+    assert text.split("---", 2)[2].strip(), "old checklist text kept as body"
+
+
+def test_checklists_gone_and_manifest_lists_rules() -> None:
+    """Criterion 27: no CHECKLIST.md left; manifest lists RULES.md."""
+    assert not list((REPO / "skills").glob("*/CHECKLIST.md"))
+    assert not (REPO / "hooks/scripts/checklist_context_watch.py").exists()
+    manifest = json.loads((REPO / "skills/manifest.json").read_text(encoding="utf-8"))
+    for skill in SHIPPED:
+        assert "RULES.md" in manifest[skill]["files"]
+        assert "CHECKLIST.md" not in manifest[skill]["files"]

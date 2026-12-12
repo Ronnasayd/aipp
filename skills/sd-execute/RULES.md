@@ -1,3 +1,35 @@
+---
+rules:
+- id: implement
+  require:
+  - command(git commit)
+  step: '3. Run tlc-spec-driven Execute: one commit per task'
+- id: proofs
+  require:
+  - command(check_proofs.py)
+  step: 3. check_proofs.py on the feature
+- id: gate
+  require:
+  - command(validate_verification.py)
+  step: 3. validate_verification.py exits 0
+- id: quality
+  require:
+  - skill(ponytail-review)
+  skippable: true
+  step: 6. ponytail-review once, scoped to this run's commits
+- id: docs
+  require:
+  - skill(generate-docs)
+  skippable: true
+  step: 7. generate-docs update mode (skip if nothing doc-worthy)
+- id: taskmaster-sync
+  step: 4-5. Sync taskmaster status per task and on the Verifier outcome
+- id: ui-gate
+  step: 8. UI touched -> Playwright golden path + edge cases
+- id: memory
+  step: 10. Durable memory worth saving? -> ai-memory-durable-pages
+---
+
 Checklist for `sd-execute` skill, sequential:
 
 1. **Validate tag** — check `.specs/features/{TAG}/spec.md` exists + matching tag in `.taskmaster/tasks/tasks.json`. Missing spec → stop, report. Missing taskmaster tag → tell user run `sd-insert-taskmaster` first, or proceed w/o sync.
