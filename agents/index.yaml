@@ -36,3 +36,30 @@ agents:
     technology choices, when the research would flood the main context. It cannot
     ask the user; open questions come back to the caller. Do not use for implementation
     (developer-specialist) or simple lookups (explorer-specialist).
+- name:
+  - design-specialist.agent.md
+  description: Implements or fixes UI visuals (layout, spacing, typography, color,
+    tokens, responsive states, accessibility) in code or Figma using only the project's
+    existing design system, and proves each change with before/after screenshots.
+    Use for visual bugs, screen or component styling, design-to-code from a Figma
+    link, and token drift. Do not use for business logic or non-visual features (developer-specialist),
+    design or accessibility review without changes (reviewer-specialist), or end-to-end
+    flow testing (qa-specialist).
+- name:
+  - devops-specialist.agent.md
+  description: Writes and fixes build, CI/CD, container and infrastructure-as-code
+    files (Dockerfile, compose, GitHub Actions, Terraform, Helm, Kubernetes manifests,
+    shell deploy scripts) and validates them locally with lint, build and plan/dry-run
+    only. Use for broken pipelines, new CI jobs, containerizing a service, IaC changes,
+    and reading build or deploy logs that would flood the main context. Do not use
+    for application code (developer-specialist), security audits of infra (reviewer-specialist),
+    or verifying a running app (qa-specialist).
+- name:
+  - data-specialist.agent.md
+  description: Writes and fixes SQL, schema migrations, data models, ETL/ELT pipelines
+    and analysis scripts, and answers questions from data with read-only queries.
+    Use for slow queries, schema or migration design, pipeline bugs, data-quality
+    checks, and exploratory queries whose result sets would flood the main context.
+    Do not use for general application code (developer-specialist), migration plans
+    spanning many services (planner-specialist), or reviewing someone else's migration
+    (reviewer-specialist).
