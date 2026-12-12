@@ -43,10 +43,20 @@ if TYPE_CHECKING:
 LOG = get_hooks_logger("SkillRules")
 
 LOOP_NAMESPACE = "skill-rules-loop"
+UV_RUN_VALUE_FLAGS = {
+    "--with",
+    "--python",
+    "-p",
+    "--project",
+    "--directory",
+    "--package",
+    "--env-file",
+}
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 MAX_BLOCKS = 2
 SKIP_RE = re.compile(
-    r"^\s*RULE_SKIP:\s*([A-Za-z0-9_-]+)\s*(?:—|:|\s-)\s*(\S.*)$", re.MULTILINE
+    r"^[^\S\n]*RULE_SKIP:[^\S\n]*([A-Za-z0-9_-]+)[^\S\n]*(?:—|:|[^\S\n]-)[^\S\n]*(\S.*)$",
+    re.MULTILINE,
 )
 BLOCKED_RE = re.compile(r"^[\s#*-]*BLOCKED\b", re.MULTILINE | re.IGNORECASE)
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
@@ -178,22 +188,27 @@ def _program_words(segment: str) -> list[str]:
     i = 0
     while i < len(words):
         word = words[i]
-        after_rtk = word == "proxy" and i > 0 and words[i - 1] == "rtk"
-        if word in _WRAPPERS or ASSIGN_RE.fullmatch(word) or after_rtk:
+        prev = words[i - 1] if i else ""
+        after_rtk = word == "proxy" and prev == "rtk"
+        module_flag = word == "-m" and prev in {"python", "python3", "py"}
+        if word in _WRAPPERS or ASSIGN_RE.fullmatch(word) or after_rtk or module_flag:
             i += 1
         elif word == "env":
             i += 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 2 if words[i] in {"-u", "--unset"} else 1
+            i = _skip_flags(words, i, {"-u", "--unset"})
         elif word == "timeout":
-            i += 2
+            i = _skip_flags(words, i + 1, {"-s", "--signal", "-k", "--kill-after"}) + 1
         elif word == "uv" and i + 1 < len(words) and words[i + 1] == "run":
-            i += 2
-            while i < len(words) and words[i].startswith("-"):
-                i += 1
+            i = _skip_flags(words, i + 2, UV_RUN_VALUE_FLAGS)
         else:
             break
     return words[i:]
+
+
+def _skip_flags(words: list[str], i: int, takes_value: set[str]) -> int:
+    while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in takes_value else 1
+    return i
 
 
 def _word_matches(pattern: str, word: str) -> bool:
@@ -386,13 +401,23 @@ def record_proofs(state_file: Path, payload: dict) -> None:
         state = _load(lock)
         if not state:
             return
-        proofs = set(state["proofs"])
-        for stage in state["stages"]:
-            for rule in stage:
-                proofs.update(p for p in rule["require"] if proof_matches(p, payload))
-        if proofs != set(state["proofs"]):
-            state["proofs"] = sorted(proofs)
-            _save(lock, state)
+        matched = {
+            p
+            for stage in state["stages"]
+            for rule in stage
+            for p in rule["require"]
+            if proof_matches(p, payload)
+        }
+        if not matched:
+            return
+        state["proofs"] = sorted({*state["proofs"], *matched})
+        # invariant: a proof opens stage k only if seen while k was current, or
+        # after the stage before k was fully proven
+        opens = state["stage"] + (0 if pending_rules(state, state["stage"]) else 1)
+        seen = state.setdefault("seen", {})
+        for proof in matched:
+            seen[proof] = max(seen.get(proof, -1), opens)
+        _save(lock, state)
 
 
 def pending_rules(state: dict, stage: int) -> list[dict]:
@@ -437,7 +462,7 @@ def record_skips(state: dict, message: str) -> list[str]:
 
 
 def stage_started(state: dict, stage: int) -> bool:
-    """Whether any rule of a stage already has a proof or a skip.
+    """Whether any rule of a stage has a skip, or a proof seen once it could open it.
 
     Args:
         state: session state.
@@ -446,9 +471,9 @@ def stage_started(state: dict, stage: int) -> bool:
     Returns:
         bool: True when the agent already worked on that stage.
     """
-    proofs = set(state["proofs"])
+    seen = state.get("seen", {})
     return any(
-        r["id"] in state["skips"] or proofs & set(r["require"])
+        r["id"] in state["skips"] or any(seen.get(p, -1) >= stage for p in r["require"])
         for r in state["stages"][stage]
     )
 

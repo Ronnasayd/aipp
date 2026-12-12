@@ -558,3 +558,89 @@ def test_checklists_gone_and_manifest_lists_rules() -> None:
     for skill in SHIPPED:
         assert "RULES.md" in manifest[skill]["files"]
         assert "CHECKLIST.md" not in manifest[skill]["files"]
+
+
+def test_empty_skip_reason_does_not_swallow_next_line(
+    monkeypatch, capsys, staged
+) -> None:
+    """Review F1: an empty RULE_SKIP reason never eats the following line."""
+    run(monkeypatch, capsys, stop("RULE_SKIP: request —\nRULE_SKIP: plan — short path"))
+    assert "request" not in state()["skips"]
+    assert state()["stage"] == 1
+
+
+def test_commit_before_stage_done_does_not_open_next(
+    monkeypatch, capsys, staged
+) -> None:
+    """Review F2: a commit while stage 0 is pending is not the build starting."""
+    run(monkeypatch, capsys, bash("git commit -m 'docs: adr'"))
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    assert run(monkeypatch, capsys, stop()) == {}
+    assert state()["stage"] == 1
+
+
+def test_commit_after_stage_done_opens_next(monkeypatch, capsys, staged) -> None:
+    """Review F2: a commit after stage 0 is proven means the agent passed the pause."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    run(monkeypatch, capsys, bash("git commit -m 'feat: s1'"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    assert state()["stage"] == 1
+
+
+def test_pending_block_marks_reminders_shown(monkeypatch, capsys, staged) -> None:
+    """Criterion 7: reminders listed in a pending block are not re-blocked later."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f && git commit -m x"))
+    assert "Reminders:" in run(monkeypatch, capsys, stop())["reason"]
+    run(monkeypatch, capsys, skill_call("generate-docs"))
+    assert run(monkeypatch, capsys, stop()) == {}
+
+
+def test_reminder_block_outside_the_cap(monkeypatch, capsys, staged) -> None:
+    """Criterion 20: the reminder block does not use up a retry."""
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f && git commit -m x"))
+    run(monkeypatch, capsys, skill_call("generate-docs"))
+    assert run(monkeypatch, capsys, stop())["reason"].startswith("Reminders before")
+    assert run(monkeypatch, capsys, stop()) == {}
+
+
+def test_activation_marks_skippable(monkeypatch, capsys, project) -> None:
+    """Criterion 1a: skippable rules are marked in the summary."""
+    add_skill(project, "sd-lean", STAGED_RULES)
+    out = run(monkeypatch, capsys, skill_call("sd-lean"))
+    assert "- plan: Plan (skippable)" in out["hookSpecificOutput"]["additionalContext"]
+
+
+def test_finish_resets_count(monkeypatch, capsys, project) -> None:
+    """Criterion 8: finishing zeroes the count, so a new run gets its 2 blocks."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(monkeypatch, capsys, stop())
+    cmd = "python3 validate_checks.py && python3 validate_verification.py"
+    run(monkeypatch, capsys, bash(cmd))
+    assert run(monkeypatch, capsys, stop()) == {}
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
+def test_slash_token_without_rules_is_ignored(monkeypatch, capsys, project) -> None:
+    """Criterion 3: the first /token has no RULES.md → nothing activates."""
+    prompt = {"hook_event_name": "UserPromptSubmit", "prompt": "see /tmp then /sd-lean"}
+    run(monkeypatch, capsys, prompt)
+    assert state() == {}
+
+
+@pytest.mark.parametrize(
+    ("pattern", "command", "proven"),
+    [
+        ("git commit", "git commit -m x", True),
+        ("git commit", "commit git", False),
+        ("pytest", "timeout -s KILL 60 pytest -q", True),
+        ("pytest", "uv run --with httpx pytest", True),
+        ("pytest", "python -m pytest -q", True),
+    ],
+)
+def test_command_word_order_and_wrapper_flags(pattern, command, proven) -> None:
+    """Criterion 5 and review F4: order enforced; wrapper flags with values skipped."""
+    assert skill_rules.command_matches(pattern, command) is proven
