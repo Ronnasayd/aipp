@@ -879,7 +879,7 @@
   "sd-execute": {
     "skill_md": "sd-execute/SKILL.md",
     "files": [
-      "CHECKLIST.md",
+      "RULES.md",
       "references/diagram.md",
       "references/troubleshooting.md"
     ]
@@ -907,7 +907,7 @@
   "sd-lean": {
     "skill_md": "sd-lean/SKILL.md",
     "files": [
-      "CHECKLIST.md",
+      "RULES.md",
       "references/diagram.md",
       "references/troubleshooting.md"
     ]
@@ -915,7 +915,7 @@
   "sd-lean-execute": {
     "skill_md": "sd-lean-execute/SKILL.md",
     "files": [
-      "CHECKLIST.md",
+      "RULES.md",
       "references/diagram.md",
       "references/troubleshooting.md"
     ]
@@ -923,7 +923,7 @@
   "sd-lean-planning": {
     "skill_md": "sd-lean-planning/SKILL.md",
     "files": [
-      "CHECKLIST.md",
+      "RULES.md",
       "references/diagram.md",
       "references/lean-overrides.md"
     ]
@@ -931,7 +931,7 @@
   "sd-planning": {
     "skill_md": "sd-planning/SKILL.md",
     "files": [
-      "CHECKLIST.md",
+      "RULES.md",
       "references/diagram.md",
       "references/docs-adr.md",
       "references/spec-personas.md"

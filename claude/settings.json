@@ -349,6 +349,11 @@
           },
           {
             "type": "command",
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/skill_rules.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "command -v ai-memory &> /dev/null && ai-memory hook --event post-tool-use --agent claude-code --server-url http://127.0.0.1:49374 --project-strategy repo-root --capture-mode allowlist | bash $AI_PROJECT_ROOT_DIR/scripts/ext-log.sh AiMemory-post-tool-use",
             "timeout": 10
           },
@@ -461,6 +466,11 @@
           },
           {
             "type": "command",
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/skill_rules.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && JSON_COLORIZE=1 uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/log_hooks.py",
             "timeout": 10
           }
@@ -521,7 +531,7 @@
           },
           {
             "type": "command",
-            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/checklist_context_watch.py",
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/skill_rules.py",
             "timeout": 10
           },
           {
@@ -999,6 +1009,7 @@
     "type": "command",
     "command": "bash \"$AI_PROJECT_ROOT_DIR/scripts/subagent-statusline.sh\""
   },
+  "appendPlugins": ["skill-model-enforcer@inline"],
   "enabledPlugins": {
     "caveman@caveman": true,
     "rag-rat@rag-rat": true,

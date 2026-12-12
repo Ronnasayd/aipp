@@ -40,23 +40,14 @@ def test_log_hooks_default_files(tmp_path: Path) -> None:
     assert "m2" in (logs / "hooks-tools-colorized.log").read_text()
 
 
-def test_embedding_daemon_and_watcher_use_hook_logs_dir(tmp_path: Path) -> None:
-    """Daemon logger and context watcher resolve under $HOME/.cache/claude/logs."""
-    code = (
-        "import embedding_daemon as e, checklist_context_watch as c;"
-        "e.setup_logger().info('daemon-ok'); print(c.STATUSLINE_PATH)"
+def test_embedding_daemon_uses_hook_logs_dir(tmp_path: Path) -> None:
+    """Daemon logger resolves under $HOME/.cache/claude/logs."""
+    code = "import embedding_daemon as e; e.setup_logger().info('daemon-ok')"
+    subprocess.run(
+        [sys.executable, "-c", code], cwd=SCRIPTS, env=_env(tmp_path), check=True
     )
-    out = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=SCRIPTS,
-        env=_env(tmp_path),
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
     logs = tmp_path / ".cache" / "claude" / "logs"
     assert "daemon-ok" in (logs / "hooks.log").read_text()
-    assert out.strip() == str(logs / "claude_statusline.json")
 
 
 def test_ext_log_appends_to_external_log(tmp_path: Path) -> None:
