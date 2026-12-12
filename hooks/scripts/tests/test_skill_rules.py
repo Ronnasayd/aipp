@@ -254,3 +254,107 @@ def test_sd_lean_execute_rules_file() -> None:
     assert rules["implement"] == ["skill(tlc-implement)"]
     assert rules["proofs"] == ["command(check_proofs.py)"]
     assert rules["gate"] == ["command(validate_verification.py)"]
+
+
+@pytest.mark.parametrize(
+    ("proof", "payload", "proven"),
+    [
+        ("skill(ponytail-review)", skill_call("ponytail:ponytail-review"), True),
+        ("skill(ponytail-review)", skill_call("ponytail-review-x"), False),
+        ("skill(tlc-implement)", skill_call("tlc-implement"), True),
+        (
+            "subagent(reviewer-specialist)",
+            {
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": "reviewer-specialist"},
+            },
+            True,
+        ),
+        (
+            "subagent(reviewer-specialist)",
+            {"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose"}},
+            False,
+        ),
+        ("tool(AskUserQuestion)", {"tool_name": "AskUserQuestion"}, True),
+        ("tool(AskUserQuestion)", {"tool_name": "Bash"}, False),
+    ],
+)
+def test_proof_kinds(proof: str, payload: dict, proven: bool) -> None:
+    """Criteria 12, 13, 15: skill suffix, subagent type, tool name."""
+    assert skill_rules.proof_matches(proof, payload) is proven
+
+
+@pytest.mark.parametrize(
+    ("tool", "key", "rel", "proven"),
+    [
+        ("Write", "file_path", ".specs/features/x/review.md", True),
+        ("Edit", "file_path", "docs/review.md", False),
+        ("MultiEdit", "file_path", ".specs/features/a/b/review.md", True),
+        ("NotebookEdit", "notebook_path", ".specs/features/x/review.md", True),
+        ("Read", "file_path", ".specs/features/x/review.md", False),
+    ],
+)
+def test_file_proof(project: Path, tool: str, key: str, rel: str, proven: bool) -> None:
+    """Criterion 14: relative or absolute glob match on edit tools only."""
+    payload = {"tool_name": tool, "tool_input": {key: str(project / rel)}}
+    assert (
+        skill_rules.proof_matches("file(.specs/features/*/review.md)", payload)
+        is proven
+    )
+    assert skill_rules.proof_matches(f"file({project}/{rel})", payload) is (
+        tool != "Read"
+    )
+
+
+def test_subagent_evidence_counts(monkeypatch, capsys, project) -> None:
+    """Criterion 16: a proof from a subagent's tool call counts."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    sub = {
+        **bash("python3 validate_checks.py && validate_verification.py"),
+        "agent_id": "a1",
+    }
+    run(monkeypatch, capsys, sub)
+    assert run(monkeypatch, capsys, STOP) == {}
+
+
+def test_concurrent_writers_keep_every_proof(project: Path) -> None:
+    """Criterion 17: parallel PostToolUse runs lose no proof; no state, no write."""
+    import multiprocessing  # pylint: disable=import-outside-toplevel
+
+    path = skill_rules.state_path(SID)
+    skill_rules.record_proofs(path, bash("python3 validate_checks.py"))
+    assert not path.exists()
+    stages = [
+        [
+            {
+                "id": f"r{i}",
+                "require": [f"command(s{i}.py)"],
+                "skippable": False,
+                "step": "",
+            }
+            for i in range(8)
+        ]
+    ]
+    path.write_text(
+        json.dumps(
+            {
+                "skill": "x",
+                "rules_path": "x",
+                "stages": stages,
+                "stage": 0,
+                "proofs": [],
+                "skips": {},
+            }
+        )
+    )
+    procs = [
+        multiprocessing.Process(
+            target=skill_rules.record_proofs, args=(path, bash(f"python3 s{i}.py"))
+        )
+        for i in range(8)
+    ]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join()
+    assert len(json.loads(path.read_text())["proofs"]) == 8

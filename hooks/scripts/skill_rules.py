@@ -9,6 +9,7 @@ stage has no proof.
 from __future__ import annotations
 
 import fcntl
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -36,6 +37,7 @@ from utils import (
 LOG = get_hooks_logger("SkillRules")
 
 LOOP_NAMESPACE = "skill-rules-loop"
+EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 PROOF_RE = re.compile(r"^(skill|command|subagent|file|tool)\((.+)\)$")
 SKIP_SYNTAX = (
@@ -236,11 +238,50 @@ def proof_matches(proof: str, payload: dict) -> bool:
     kind, arg = match.groups()
     tool = payload.get("tool_name") or ""
     tool_input = payload.get("tool_input") or {}
-    if kind == "command":
-        if tool != "Bash" or tool_input.get("run_in_background"):
-            return False
-        return command_matches(arg, str(tool_input.get("command", "")))
-    return False
+    return MATCHERS[kind](arg, tool, tool_input)
+
+
+def _match_command(arg: str, tool: str, tool_input: dict) -> bool:
+    if tool != "Bash" or tool_input.get("run_in_background"):
+        return False
+    return command_matches(arg, str(tool_input.get("command", "")))
+
+
+def _match_skill(arg: str, tool: str, tool_input: dict) -> bool:
+    name = str(tool_input.get("skill", "")) if tool == "Skill" else ""
+    return bool(name) and arg in {name, name.rsplit(":", 1)[-1]}
+
+
+def _match_subagent(arg: str, tool: str, tool_input: dict) -> bool:
+    return tool == "Agent" and tool_input.get("subagent_type") == arg
+
+
+def _match_file(arg: str, tool: str, tool_input: dict) -> bool:
+    path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    return tool in EDIT_TOOLS and _path_matches(arg, str(path))
+
+
+def _match_tool(arg: str, tool: str, _tool_input: dict) -> bool:
+    return tool == arg
+
+
+MATCHERS = {
+    "command": _match_command,
+    "skill": _match_skill,
+    "subagent": _match_subagent,
+    "file": _match_file,
+    "tool": _match_tool,
+}
+
+
+def _path_matches(glob: str, path: str) -> bool:
+    if not path:
+        return False
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or ""
+    candidates = [path]
+    if root and path.startswith(root.rstrip("/") + "/"):
+        candidates.append(path[len(root.rstrip("/")) + 1 :])
+    return any(fnmatch.fnmatchcase(c, glob) for c in candidates)
 
 
 class Locked:
