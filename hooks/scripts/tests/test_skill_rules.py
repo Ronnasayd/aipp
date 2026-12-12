@@ -526,12 +526,18 @@ def test_invalid_rules_keep_previous_state(monkeypatch, capsys, project) -> None
     assert state()["skill"] == "sd-lean-execute"
 
 
+UI_GATE = ["mcp(playwright) | mcp(chrome-devtools) | command(playwright)"]
+MEMORY = ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+
 SHIPPED = {
-    "sd-lean": (2, {"build": ["command(git commit)"], "ui-gate": [], "memory": []}),
+    "sd-lean": (
+        2,
+        {"build": ["command(git commit)"], "ui-gate": UI_GATE, "memory": MEMORY},
+    ),
     "sd-lean-planning": (2, {"checks": ["command(validate_checks.py)"]}),
     "sd-planning": (3, {"spec-review": ["skill(sd-review-spec)"]}),
     "sd-execute": (1, {"implement": ["command(git commit)"], "taskmaster-sync": []}),
-    "sd-lean-execute": (1, {"quality": ["skill(ponytail-review)"], "memory": []}),
+    "sd-lean-execute": (1, {"quality": ["skill(ponytail-review)"], "memory": MEMORY}),
 }
 
 
@@ -646,3 +652,56 @@ def test_slash_token_without_rules_is_ignored(monkeypatch, capsys, project) -> N
 def test_command_word_order_and_wrapper_flags(pattern, command, proven) -> None:
     """Criterion 5 and review F4: order enforced; wrapper flags with values skipped."""
     assert skill_rules.command_matches(pattern, command) is proven
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input", "proven"),
+    [
+        ("mcp__playwright__browser_navigate", {}, True),
+        ("mcp__aipp_playwright__browser_click", {}, True),
+        ("mcp__plugin_x_playwright__browser_click", {}, True),
+        ("mcp__aipp_mcp-manager__call_tool", {"server": "playwright"}, True),
+        ("mcp__aipp_mcp-manager__call_tool", {"server": "serena"}, False),
+        ("mcp__notplaywright__x", {}, False),
+        ("Bash", {"command": "playwright"}, False),
+    ],
+)
+def test_mcp_proof(tool: str, tool_input: dict, proven: bool) -> None:
+    """mcp(<server>): direct MCP tool name, or mcp-manager call_tool on that server."""
+    payload = {"tool_name": tool, "tool_input": tool_input}
+    assert skill_rules.proof_matches("mcp(playwright)", payload) is proven
+
+
+@pytest.mark.parametrize(
+    ("payload", "proven"),
+    [
+        (bash("npx playwright test"), True),
+        ({"tool_name": "mcp__playwright__browser_snapshot", "tool_input": {}}, True),
+        ({"tool_name": "mcp__chrome-devtools__take_snapshot", "tool_input": {}}, True),
+        (bash("npm test"), False),
+    ],
+)
+def test_alternatives_any_proves(payload: dict, proven: bool) -> None:
+    """A require item with ' | ' is met by any one alternative."""
+    assert skill_rules.item_matches(UI_GATE[0], payload) is proven
+
+
+def test_alternative_item_counts_as_one_proof(monkeypatch, capsys, project) -> None:
+    """The whole item is stored as proven, so the rule passes."""
+    add_skill(
+        project,
+        "ui",
+        f"---\nrules:\n  - id: ui\n    require: {json.dumps(UI_GATE)}\n---\n",
+    )
+    run(monkeypatch, capsys, skill_call("ui"))
+    run(monkeypatch, capsys, bash("npx playwright test"))
+    assert run(monkeypatch, capsys, STOP) == {}
+
+
+def test_unknown_alternative_is_rejected() -> None:
+    """Every alternative must be a known proof."""
+    text = '---\nrules:\n  - id: a\n    require: ["tool(X) | gate(y)"]\n---\n'
+    with pytest.raises(
+        skill_rules.RulesError, match=re.escape("unknown proof gate(y)")
+    ):
+        skill_rules.parse_rules(text)

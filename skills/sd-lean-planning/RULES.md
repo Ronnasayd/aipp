@@ -25,5 +25,8 @@ rules:
       - file(.specs/features/*/review/checks-review.md)
     step: 5. /sd-review-spec report-only criterion-to-check review
   - id: memory
+    require:
+      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+    skippable: true
     step: 6. Durable memory worth saving? -> ai-memory-durable-pages
 ---

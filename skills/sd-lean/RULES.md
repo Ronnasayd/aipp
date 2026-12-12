@@ -36,11 +36,16 @@ rules:
     skippable: true
     step: 7. generate-docs update mode (skip if nothing doc-worthy)
   - id: ui-gate
+    require: ["mcp(playwright) | mcp(chrome-devtools) | command(playwright)"]
+    skippable: true
     step: 8. UI touched -> Playwright on screens not meant to change
   - id: review
     require:
       - file(.specs/features/*/review.md)
     step: 9. Review by a fresh sub-agent, written to review.md
   - id: memory
+    require:
+      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+    skippable: true
     step: 12. Durable memory beyond .specs/STATE.md -> ai-memory-durable-pages
 ---

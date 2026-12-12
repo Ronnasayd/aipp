@@ -21,7 +21,12 @@ rules:
     skippable: true
     step: "Sync docs — generate-docs update mode (skip if nothing doc-worthy)"
   - id: ui-gate
+    require: ["mcp(playwright) | mcp(chrome-devtools) | command(playwright)"]
+    skippable: true
     step: "UI regression gate — Playwright on screens the feature did not set out to change"
   - id: memory
+    require:
+      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+    skippable: true
     step: "Save permanent memory — ai-memory-durable-pages, only what the next session cannot rediscover"
 ---

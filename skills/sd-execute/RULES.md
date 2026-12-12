@@ -25,7 +25,12 @@ rules:
   - id: taskmaster-sync
     step: 4-5. Sync taskmaster status per task and on the Verifier outcome
   - id: ui-gate
+    require: ["mcp(playwright) | mcp(chrome-devtools) | command(playwright)"]
+    skippable: true
     step: 8. UI touched -> Playwright golden path + edge cases
   - id: memory
+    require:
+      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+    skippable: true
     step: 10. Durable memory worth saving? -> ai-memory-durable-pages
 ---

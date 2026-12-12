@@ -60,7 +60,7 @@ SKIP_RE = re.compile(
 )
 BLOCKED_RE = re.compile(r"^[\s#*-]*BLOCKED\b", re.MULTILINE | re.IGNORECASE)
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
-PROOF_RE = re.compile(r"^(skill|command|subagent|file|tool)\((.+)\)$")
+PROOF_RE = re.compile(r"^(skill|command|subagent|file|tool|mcp)\((.+)\)$")
 SKIP_SYNTAX = (
     "Waive a skippable rule with RULE_SKIP: <id> — <reason> in your final message"
 )
@@ -150,9 +150,10 @@ def _parse_rule(entry: dict, seen: set[str]) -> dict:
     require = entry.get("require", [])
     if not isinstance(require, list) or not all(isinstance(p, str) for p in require):
         raise RulesError(f"{rule_id}: require must be a list of strings")
-    for proof in require:
-        if not PROOF_RE.match(proof):
-            raise RulesError(f"unknown proof {proof}")
+    for item in require:
+        for proof in _alternatives(item):
+            if not PROOF_RE.match(proof):
+                raise RulesError(f"unknown proof {proof}")
     skippable = entry.get("skippable", False)
     if not isinstance(skippable, bool):
         raise RulesError(f"{rule_id}: skippable must be a boolean")
@@ -238,6 +239,23 @@ def command_matches(pattern: str, command: str) -> bool:
     return False
 
 
+def _alternatives(item: str) -> list[str]:
+    return [p.strip() for p in item.split(" | ")]
+
+
+def item_matches(item: str, payload: dict) -> bool:
+    """Whether a require item (alternatives joined by ' | ') matches a tool call.
+
+    Args:
+        item: e.g. ``mcp(playwright) | command(playwright)``.
+        payload: the PostToolUse hook payload.
+
+    Returns:
+        bool: True when any alternative is satisfied.
+    """
+    return any(proof_matches(p, payload) for p in _alternatives(item))
+
+
 def proof_matches(proof: str, payload: dict) -> bool:
     """Whether one PostToolUse payload satisfies one proof.
 
@@ -278,7 +296,18 @@ def _match_tool(arg: str, tool: str, _tool_input: dict) -> bool:
     return tool == arg
 
 
+def _match_mcp(arg: str, tool: str, tool_input: dict) -> bool:
+    parts = tool.split("__")
+    if len(parts) < 3 or parts[0] != "mcp":
+        return False
+    if parts[1] == arg or parts[1].endswith(f"_{arg}"):
+        return True
+    # why: behind mcp-manager every backend shares one tool name; server is an arg
+    return parts[-1] == "call_tool" and tool_input.get("server") == arg
+
+
 MATCHERS = {
+    "mcp": _match_mcp,
     "command": _match_command,
     "skill": _match_skill,
     "subagent": _match_subagent,
@@ -406,7 +435,7 @@ def record_proofs(state_file: Path, payload: dict) -> None:
             for stage in state["stages"]
             for rule in stage
             for p in rule["require"]
-            if proof_matches(p, payload)
+            if item_matches(p, payload)
         }
         if not matched:
             return

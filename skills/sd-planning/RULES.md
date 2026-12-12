@@ -32,5 +32,8 @@ rules:
     skippable: true
     step: 4. Register in taskmaster? -> /sd-insert-taskmaster
   - id: memory
+    require:
+      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+    skippable: true
     step: 6. Durable memory worth saving? -> ai-memory-durable-pages
 ---
