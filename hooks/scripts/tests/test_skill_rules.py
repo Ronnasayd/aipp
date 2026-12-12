@@ -1,0 +1,256 @@
+"""Tests for the per-skill rules hook (skill_rules.py)."""
+
+# pylint: disable=missing-param-doc,missing-return-doc,missing-type-doc,missing-any-param-doc
+# why: test names and docstrings state intent; pytest fixtures need no param docs
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+import tempfile
+
+import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
+import skill_rules
+
+SID = "sess-1234-abcd"
+
+EXEC_RULES = """---
+rules:
+  - id: validate-checks
+    require: ["command(validate_checks.py)"]
+    step: "Validate feature"
+  - id: gate
+    require: ["command(validate_verification.py)"]
+    step: "Gate"
+---
+
+Body text.
+"""
+
+
+@pytest.fixture(name="project")
+def project_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A project with installed skills, temp dir isolated per test."""
+    root = tmp_path / "proj"
+    (root / ".claude" / "skills").mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp))
+    add_skill(root, "sd-lean-execute", EXEC_RULES)
+    return root
+
+
+def add_skill(root: Path, name: str, text: str) -> Path:
+    """Install a RULES.md for a skill."""
+    path = root / ".claude" / "skills" / name / "RULES.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def run(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    payload: dict,
+) -> dict:
+    """Run the hook in-process; return its parsed stdout, {} when silent."""
+    payload = {"session_id": SID, **payload}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+    with pytest.raises(SystemExit):
+        skill_rules.main()
+    out = capsys.readouterr().out.strip()
+    return json.loads(out) if out else {}
+
+
+def skill_call(skill: str, agent_id: str | None = None) -> dict:
+    """PostToolUse payload of a Skill tool call."""
+    payload = {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Skill",
+        "tool_input": {"skill": skill},
+    }
+    if agent_id:
+        payload["agent_id"] = agent_id
+    return payload
+
+
+def bash(command: str, **extra: object) -> dict:
+    """PostToolUse payload of a Bash call."""
+    return {
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": command, **extra},
+    }
+
+
+STOP = {"hook_event_name": "Stop", "last_assistant_message": "done"}
+
+
+def state() -> dict:
+    """Current session state, {} when absent."""
+    path = skill_rules.state_path(SID)
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def test_skill_call_activates_and_lists_rules(monkeypatch, capsys, project) -> None:
+    """Criteria 1, 1a: activation sets stage 0 and summarises the rules."""
+    out = run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert state()["skill"] == "sd-lean-execute"
+    assert state()["stage"] == 0 and state()["proofs"] == []
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert "- validate-checks: Validate feature" in context
+    assert "RULE_SKIP: <id> — <reason>" in context
+    assert str(project / ".claude/skills/sd-lean-execute/RULES.md") in context
+
+
+def test_skill_without_rules_leaves_state(monkeypatch, capsys, project) -> None:
+    """Criterion 1: a skill with no RULES.md changes nothing."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert run(monkeypatch, capsys, skill_call("caveman:caveman")) == {}
+    assert state()["skill"] == "sd-lean-execute"
+
+
+def test_prefixed_skill_looks_up_full_name_then_suffix(
+    monkeypatch, capsys, project
+) -> None:
+    """Criterion 1: full dir name first, then the part after ':'."""
+    add_skill(project, "tech-leads-club:tlc-implement", EXEC_RULES)
+    run(monkeypatch, capsys, skill_call("tech-leads-club:tlc-implement"))
+    assert state()["rules_path"].endswith("tech-leads-club:tlc-implement/RULES.md")
+    add_skill(project, "ponytail-review", EXEC_RULES)
+    run(monkeypatch, capsys, skill_call("ponytail:ponytail-review"))
+    assert state()["rules_path"].endswith("/ponytail-review/RULES.md")
+
+
+def test_same_skill_reactivated_keeps_state(monkeypatch, capsys, project) -> None:
+    """Criterion 2: re-invoking the active skill keeps its proofs."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(monkeypatch, capsys, bash("python3 validate_checks.py x"))
+    assert run(monkeypatch, capsys, skill_call("sd-lean-execute")) == {}
+    assert state()["proofs"] == ["command(validate_checks.py)"]
+
+
+def test_typed_slash_command_activates(monkeypatch, capsys, project) -> None:
+    """Criterion 3: /skill in the prompt activates; plain text does not."""
+    run(
+        monkeypatch,
+        capsys,
+        {"hook_event_name": "UserPromptSubmit", "prompt": "aprovado"},
+    )
+    assert state() == {}
+    prompt = {"hook_event_name": "UserPromptSubmit", "prompt": "/sd-lean-execute foo"}
+    out = run(monkeypatch, capsys, prompt)
+    assert state()["skill"] == "sd-lean-execute"
+    assert out["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
+
+
+def test_subagent_skill_call_does_not_activate(monkeypatch, capsys, project) -> None:
+    """Criterion 4: a Skill call with agent_id leaves the active skill alone."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute", agent_id="a1"))
+    assert state() == {}
+
+
+@pytest.mark.parametrize(
+    ("pattern", "command", "proven"),
+    [
+        ("validate_checks.py", "uv run skills/x/scripts/validate_checks.py feat", True),
+        (
+            "validate_checks.py",
+            'env -u T python3 ".claude/skills/a:b/scripts/validate_checks.py" f',
+            True,
+        ),
+        ("validate_checks.py", "rtk proxy grep -n x skills/validate_checks.py", False),
+        (
+            "validate_checks.py",
+            "sed -n 1,40p skills/x/scripts/validate_checks.py",
+            False,
+        ),
+        ("validate_checks.py", "for f in validate_checks.py; do ls $f; done", False),
+        ("validate_checks.py", "cat validate_checks.py.bak", False),
+        ("check_proofs.py", "echo x && python3 ./check_proofs.py", True),
+        ("check_commit.py", "python3 s/check_commit.py --help", False),
+        ("git commit", "rtk git commit -m x", True),
+        ("git commit", "git status", False),
+        ("pytest", "uv run --frozen pytest -q", True),
+        ("check_proofs.py", "cat <<EOF\ncheck_proofs.py\nEOF", False),
+        ("check_proofs.py", "timeout 60 bash scripts/check_proofs.py", True),
+    ],
+)
+def test_command_matching(pattern: str, command: str, proven: bool) -> None:
+    """Criterion 5: the program run must be the pattern's, wrappers skipped."""
+    assert skill_rules.command_matches(pattern, command) is proven
+
+
+def test_background_bash_proves_nothing() -> None:
+    """Criterion 5: run_in_background has no exit code yet."""
+    payload = bash("python3 validate_checks.py", run_in_background=True)
+    assert not skill_rules.proof_matches("command(validate_checks.py)", payload)
+
+
+def test_settings_never_register_on_failure() -> None:
+    """Criteria 6, 11: registered on prompt, tool use and stop; never on failure."""
+    settings = json.loads(
+        (Path(__file__).parents[3] / "claude/settings.json").read_text()
+    )
+    hooks = settings["hooks"]
+
+    def count(event: str) -> int:
+        return sum(
+            "skill_rules.py" in h["command"]
+            for g in hooks.get(event, [])
+            for h in g["hooks"]
+        )
+
+    assert [count(e) for e in ("UserPromptSubmit", "PostToolUse", "Stop")] == [1, 1, 1]
+    assert count("PostToolUseFailure") == 0
+    assert not any("checklist_context_watch" in json.dumps(g) for g in hooks.values())
+
+
+def test_stop_blocks_with_pending_rules(monkeypatch, capsys, project) -> None:
+    """Criterion 7: the block reason lists each pending rule and the file."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(monkeypatch, capsys, bash("python3 validate_checks.py feat"))
+    out = run(monkeypatch, capsys, STOP)
+    assert out["decision"] == "block"
+    assert "- gate: Gate (needs command(validate_verification.py))" in out["reason"]
+    assert "validate-checks" not in out["reason"]
+    assert str(project / ".claude/skills/sd-lean-execute/RULES.md") in out["reason"]
+
+
+def test_stop_allows_and_clears_when_done(monkeypatch, capsys, project) -> None:
+    """Criterion 8: last stage proven → silent stop, state deleted."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(
+        monkeypatch,
+        capsys,
+        bash("python3 validate_checks.py && python3 validate_verification.py"),
+    )
+    assert run(monkeypatch, capsys, STOP) == {}
+    assert state() == {}
+
+
+def test_no_active_skill_is_silent(monkeypatch, capsys, project) -> None:
+    """Criterion 9: nothing active → nothing printed, no state written."""
+    assert run(monkeypatch, capsys, bash("python3 validate_checks.py")) == {}
+    assert run(monkeypatch, capsys, STOP) == {}
+    assert state() == {}
+
+
+def test_codex_payload_is_ignored(monkeypatch, capsys, project) -> None:
+    """Criterion 9a: turn_id (Codex) → no-op."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert run(monkeypatch, capsys, {**STOP, "turn_id": "t1"}) == {}
+    assert state()["skill"] == "sd-lean-execute"
+
+
+def test_sd_lean_execute_rules_file() -> None:
+    """Criterion 10: the shipped RULES.md parses with the four command/skill rules."""
+    text = (Path(__file__).parents[3] / "skills/sd-lean-execute/RULES.md").read_text()
+    stages = skill_rules.parse_rules(text)
+    rules = {r["id"]: r["require"] for r in stages[0]}
+    assert rules["validate-checks"] == ["command(validate_checks.py)"]
+    assert rules["implement"] == ["skill(tlc-implement)"]
+    assert rules["proofs"] == ["command(check_proofs.py)"]
+    assert rules["gate"] == ["command(validate_verification.py)"]
