@@ -19,7 +19,7 @@ A toolkit that gives AI coding agents specialized roles, reusable skills and str
 
 ## Requirements
 
-- `git`, `curl` and the Claude CLI must already be installed. The bootstrap stops with an error if one of them is missing; `aipp --doctor` checks `git` and `claude`.
+- `git`, `curl` and the Claude CLI must already be installed. The bootstrap stops with an error if one of them is missing; `aipp --doctor` checks `uv`, `git`, `claude` and `jq`.
 - [`uv`](https://docs.astral.sh/uv/) and Node.js 24 or newer are installed by the bootstrap if they are missing (Node through asdf). If Node is still older than 24, the harness-toolkit step is skipped.
 - Tested on Linux x86_64. The lefthook and asdf downloads pick the build for the host OS (Linux or macOS) and CPU (x86_64 or arm64); those builds are not tested.
 - Everything else the bootstrap downloads is listed in [External tools](docs/external-tools.md).
@@ -46,7 +46,7 @@ bash install.sh
 
 On the first run (when `~/.local/bin/aipp` does not exist yet), `install.sh` only runs the bootstrap. If you give flags, it prints a warning that they are ignored; run `aipp <flags>` after the bootstrap.
 
-`install.sh` has no `--yes` flag. For each missing tool it asks `[Y/n]` before it installs it. The tools it calls (`serena init`, `rtk init`, `claude plugin install`, `tlc harness install`) can also prompt. To auto-answer `y`, pipe `yes` into it:
+`install.sh` has no `--yes` flag. For each missing tool it asks `[Y/n]` before it installs it; answering `n` stops the whole install. The tools it calls (`serena init`, `rtk init`, `claude plugin install`, `tlc harness install`) can also prompt. To auto-answer `y`, pipe `yes` into it:
 
 ```sh
 yes | bash install.sh
@@ -93,6 +93,7 @@ Defined in [`.aipp.alias.zshrc`](.aipp.alias.zshrc) and sourced from your shell 
 | `ats`, `ata`, `atr` | Show skills, agents or instructions of the current project; enabled items are marked ✅ |
 | `lgh`               | Follow the hooks log                                                                    |
 | `aij`               | Run the `ai-jail` sandbox script                                                        |
+| `ras`               | Reset every project in `aipp-settings.json` to the repo defaults (drops your toggles)   |
 
 ## Uninstall
 
@@ -100,9 +101,9 @@ Defined in [`.aipp.alias.zshrc`](.aipp.alias.zshrc) and sourced from your shell 
 bash uninstall.sh
 ```
 
-It removes the `aipp` command and the `~/.aipp.alias.zshrc` link, runs `tlc harness uninstall --purge --yes` (no confirmation, only if `tlc` is installed), and removes from `~/.zshrc` and `~/.bashrc` every line that ends with `# aipp` (`PATH`, `AI_PROJECT_ROOT_DIR`, `CLAUDE_CONFIG_DIR`, the alias `source` line). Each edited file is saved as `<rc>.bak`. Lines without the marker are kept, because they can be your own. Exception: for installs made before the marker existed, the old `source .aipp.alias.zshrc` and `AI_PROJECT_ROOT_DIR` lines are also removed; the old `PATH` and `CLAUDE_CONFIG_DIR` lines stay.
+It removes the `aipp` command (an old `/usr/local/bin/aipp` link is removed with `sudo`) and the `~/.aipp.alias.zshrc` link, runs `tlc harness uninstall --purge --yes` (no confirmation, only if `tlc` is installed; this deletes the TLC harness state), and removes from `~/.zshrc` and `~/.bashrc` every line that ends with `# aipp` (`PATH`, `AI_PROJECT_ROOT_DIR`, `CLAUDE_CONFIG_DIR`, the alias `source` line). Each edited file is saved as `<rc>.bak`, overwriting the `.bak` of an earlier run. Lines without the marker are kept, because they can be your own. Exception: for installs made before the marker existed, the old `source .aipp.alias.zshrc` and `AI_PROJECT_ROOT_DIR` lines are also removed; the old `PATH` and `CLAUDE_CONFIG_DIR` lines stay.
 
-It does **not** remove the installed tools, the Claude plugins or the links inside your projects (use `aipp --clean` in each project before you uninstall). It does **not** restore your `.bak` config files; the global config paths stay as symlinks into this repo. To restore one by hand:
+It does **not** remove the installed tools, the Claude plugins or the links inside your projects (use `aipp --clean` in each project before you uninstall). It does **not** restore your `.bak` config files; the global config paths stay as symlinks into this repo. To restore one by hand (use the `.bak.<timestamp>` file instead if a `.bak` already existed at install time):
 
 ```sh
 mv ~/.claude/settings.json.bak ~/.claude/settings.json
@@ -120,6 +121,7 @@ mv ~/.claude/settings.json.bak ~/.claude/settings.json
 - `legacy/`: archived configs kept for reference.
 - `tlc-harness-toolkit/`: TLC harness config and rules.
 - `lefthook/`: git hook config and scripts (commit rules).
+- `mcp-manager/`: backend list and catalog build script for the external mcp-manager proxy.
 - `.github/`: CI workflows.
 - `.specs/`: feature specs.
 - `install.sh`, `uninstall.sh`: entry-point installer and uninstaller.
