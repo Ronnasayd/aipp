@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # why: root and src/ are separate uv projects, each with its own uv.lock.
+  - package-ecosystem: "uv"
+    directories:
+      - "/"
+      - "/src"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
