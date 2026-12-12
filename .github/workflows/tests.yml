@@ -40,6 +40,22 @@ jobs:
           name: ci-report
           path: ci-report.json
 
+  # why: src/ has its own uv project and lockfile that the pytest job never installs, so dependency bumps there went untested.
+  src-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.11"
+      - run: uv sync --frozen
+      - name: Import MCP servers
+        run: uv run --frozen python -c "import mcps.skill_loader_mcp, mcps.search_engine"
+
   review:
     needs: pytest
     # why: review also when the tests fail; the report then carries the failures.
