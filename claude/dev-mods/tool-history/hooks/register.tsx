@@ -92,6 +92,16 @@ function formatSize(bytes: number): string {
 const RESULT_LINES_SHOWN = 4;
 // why: engine's ui.render chokes past ~100k chars in one draw (observed crash)
 const RESULT_CHARS_SHOWN = 2000;
+// why: per-card caps don't bound the sum; 200 cards still pass ~100k per draw.
+const PANE_CHARS_BUDGET = 80000;
+// invariant: below PANE_CHARS_BUDGET so one huge message never hides itself.
+const MESSAGE_CHARS_SHOWN = 20000;
+
+function trimMessage(text: string): string {
+  return text.length <= MESSAGE_CHARS_SHOWN
+    ? text
+    : `${text.slice(0, MESSAGE_CHARS_SHOWN)}… +${text.length - MESSAGE_CHARS_SHOWN} chars`;
+}
 
 /**
  * Resolves a human-readable label for the agent loop a tool call ran in.
@@ -701,7 +711,10 @@ export const register: Register = (on) => {
         <Text bold dimColor>
           {msg.kind === "user" ? "User" : `${msg.agentLabel} - ${msg.kind}`}
         </Text>
-        <Markdown text={msg.text} dimColor={msg.kind === "thinking"} />
+        <Markdown
+          text={trimMessage(msg.text)}
+          dimColor={msg.kind === "thinking"}
+        />
       </Box>
     );
 
@@ -757,13 +770,30 @@ export const register: Register = (on) => {
 
     // invariant: stable sort keeps a step's messages ahead of the tool calls
     // it spawned when both carry the same `at`.
-    const items = [
-      ...msgs.map((msg) => ({ at: msg.at ?? 0, card: () => messageCard(msg) })),
+    const sorted = [
+      ...msgs.map((msg) => ({
+        at: msg.at ?? 0,
+        chars: Math.min(msg.text.length, MESSAGE_CHARS_SHOWN),
+        card: () => messageCard(msg)
+      })),
       ...callList.map((call) => ({
         at: call.at ?? 0,
+        chars:
+          call.summary.length +
+          (call.resultText?.length ?? 0) +
+          call.tool.length,
         card: () => callCard(call)
       }))
     ].sort((a, b) => a.at - b.at);
+    // invariant: newest cards win the char budget; older ones collapse to a note.
+    let budget = PANE_CHARS_BUDGET;
+    let firstShown = sorted.length;
+    while (firstShown > 0 && budget - sorted[firstShown - 1].chars >= 0) {
+      budget -= sorted[firstShown - 1].chars;
+      firstShown--;
+    }
+    const items = sorted.slice(firstShown);
+    const hiddenCount = firstShown;
 
     const empty =
       tab === "calls"
@@ -777,7 +807,12 @@ export const register: Register = (on) => {
     return (
       <Box key="root" flexDirection="column">
         <Box key="list" flexDirection="column" gap={0}>
-          {items.length === 0 && <Text dimColor>{empty}</Text>}
+          {sorted.length === 0 && <Text dimColor>{empty}</Text>}
+          {hiddenCount > 0 && (
+            <Text key="hidden" dimColor>
+              {`… ${hiddenCount} older items hidden (pane size limit)`}
+            </Text>
+          )}
           {items.map((item) => item.card())}
         </Box>
       </Box>

@@ -1,13 +1,13 @@
 {
   "agents": {
+    "data-specialist.agent.md": true,
+    "design-specialist.agent.md": true,
     "developer-specialist.agent.md": true,
+    "devops-specialist.agent.md": true,
     "explorer-specialist.agent.md": true,
     "planner-specialist.agent.md": true,
     "qa-specialist.agent.md": true,
-    "reviewer-specialist.agent.md": true,
-    "design-specialist.agent.md": true,
-    "devops-specialist.agent.md": true,
-    "data-specialist.agent.md": true
+    "reviewer-specialist.agent.md": true
   },
   "instructions": {
     "agent.instructions.md": true,
@@ -62,6 +62,7 @@
     "create-task-spec": false,
     "create-validation-scripts": false,
     "deep-research-web": false,
+    "dependabot-triage": false,
     "design-image-diff": false,
     "dev-integration-env": false,
     "document-summarizer": false,

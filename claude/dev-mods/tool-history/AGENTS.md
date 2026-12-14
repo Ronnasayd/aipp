@@ -96,3 +96,7 @@
   the dock to 45% of the terminal, so this asks for the widest dock allowed.
   A width the person dragged the dock to still wins.
   `tests/collapse.test.tsx` asserts it.
+- Pane draw is capped at `PANE_CHARS_BUDGET` (80k) total chars: newest cards
+  fill it, older ones collapse into "… N older items hidden". Message text is
+  cut at `MESSAGE_CHARS_SHOWN` (20k). Engine truncates past 100k chars per
+  draw. `tests/pane-budget.test.tsx` asserts it.
