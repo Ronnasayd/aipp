@@ -48,6 +48,7 @@
     "anthropics:webapp-testing": false,
     "anthropics:xlsx": false,
     "apk-reverse": false,
+    "appimage-install": false,
     "author-claude-hook": false,
     "auto-improve": false,
     "code-review": false,

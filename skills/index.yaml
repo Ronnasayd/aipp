@@ -513,6 +513,14 @@ skills:
     or asks for a step-by-step plan, decision matrix, project roadmap, or architecture
     decomposition.
 - name:
+  - appimage-install
+  description: 'Install an AppImage on Linux: move it to ~/Applications, make it executable,
+    add a .desktop menu entry with its icon, and optionally a ~/.local/bin command.
+    Use when user says ''install this AppImage'', ''where do I save an AppImage'',
+    ''add AppImage to the app menu'', ''onde salvar appimage'', ''instalar appimage'',
+    or ''colocar appimage no menu''. Do NOT use for Flatpak, Snap, .deb/.rpm packages,
+    or building AppImages.'
+- name:
   - skills-discovery
   description: 'Explore all available skills (enabled and disabled) by task or theme
     to discover which skills exist for a problem. Use when asking "which skills can

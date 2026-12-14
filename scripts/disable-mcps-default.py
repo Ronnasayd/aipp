@@ -15,8 +15,16 @@ from mcp_json_to_codex import claude_json_path, codex_id, disable_tables
 
 disabled_mcp_servers = [
     "aipp:burp",
+    "aipp:atlassian",
+    "aipp:github",
+    "aipp:keycloak",
     "aipp:omniroute",
+    "aipp:google-workspace",
+    "aipp:audacity",
+    "aipp:figma",
+    "aipp:expo",
     "plugin:rag-rat:rag-rat",
+    "plugin:claude-platform:docs",
     "easel",
 ]
 
