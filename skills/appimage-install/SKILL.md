@@ -16,7 +16,7 @@ Source path: from user, else newest `~/Downloads/*.AppImage`; ask only if none. 
 bash <skill-dir>/scripts/install.sh "<path>.AppImage" [--bin]
 ```
 
-Script: name from filename (version/arch dropped, so updates overwrite), moves to `~/Applications/<Name>.AppImage`, `chmod +x`, extracts icon to `~/.local/share/icons`, writes `~/.local/share/applications/<name>.desktop` (reuses inner `Name`/`Categories`/`StartupWMClass`), `--bin` links `~/.local/bin/<name>`. Prints final paths; report them.
+Script: name from filename (version/arch dropped, so updates overwrite), moves to `~/Applications/<Name>.AppImage`, `chmod +x`, extracts icon to `~/.local/share/icons`, writes `~/.local/share/applications/<name>.desktop` (copies the packaged entry, rewriting `Exec`/`Icon`, dropping `TryExec` and `--no-sandbox`), `--bin` links `~/.local/bin/<name>`. Prints final paths; report them.
 
 Hook denies path outside project → don't retry; give user the command to run with `!`.
 

@@ -28,37 +28,50 @@ chmod +x "$target"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 icon="$icons/$name.png"
-categories="Utility;"
-wmclass=""
+root="$tmp/squashfs-root"
+# why: the type-2 runtime honours only one pattern per --appimage-extract call.
 # hazard: type-1 AppImages lack --appimage-extract; failure only skips icon/metadata.
-if (cd "$tmp" && "$target" --appimage-extract '*.png' '*.svg' '.DirIcon' '*.desktop' >/dev/null 2>&1); then
-  root="$tmp/squashfs-root"
-  if [[ -e "$root/.DirIcon" ]]; then
-    cp -L "$root/.DirIcon" "$icon"
-  else
-    first=$(find "$root" -maxdepth 1 \( -name "*.png" -o -name "*.svg" \) -print -quit)
-    if [[ -n "$first" ]]; then icon="$icons/$name.${first##*.}"; cp -L "$first" "$icon"; fi
-  fi
-  inner=$(find "$root" -maxdepth 1 -name "*.desktop" -print -quit)
-  if [[ -n "$inner" ]]; then
-    v=$(grep -m1 '^Name=' "$inner" | cut -d= -f2- || true); [[ -n "$v" ]] && Name=$v
-    v=$(grep -m1 '^Categories=' "$inner" | cut -d= -f2- || true); [[ -n "$v" ]] && categories=$v
-    wmclass=$(grep -m1 '^StartupWMClass=' "$inner" | cut -d= -f2- || true)
-  fi
-fi
-[[ -f "$icon" ]] || icon="application-x-executable"
+fetch() { (cd "$tmp" && "$target" --appimage-extract "$1" >/dev/null 2>&1) || true; }
+for pat in '*.desktop' '*.png' '*.svg' '.DirIcon'; do fetch "$pat"; done
 
-{
-  echo "[Desktop Entry]"
-  echo "Name=$Name"
-  echo "Exec=$target %U"
-  echo "Icon=$icon"
-  echo "Type=Application"
-  echo "Categories=$categories"
-  echo "Terminal=false"
-  [[ -n "$wmclass" ]] && echo "StartupWMClass=$wmclass"
-} >"$menu/$name.desktop"
+# why: root icons are often symlinks into usr/share/icons, which '*.png' does not extract.
+materialize() {
+  local c=$1 rel _
+  for _ in 1 2 3 4; do
+    [[ -e "$c" ]] && return 0
+    [[ -L "$c" ]] || return 1
+    rel=$(realpath -m --relative-to="$root" "$c")
+    [[ "$rel" == ../* ]] && return 1
+    fetch "$rel"
+  done
+  [[ -e "$c" ]]
+}
+found=""
+for c in "$root/.DirIcon" $(find "$root" -maxdepth 1 \( -name "*.png" -o -name "*.svg" \) 2>/dev/null); do
+  if materialize "$c"; then found=$(realpath "$c"); break; fi
+done
+if [[ -n "$found" ]]; then
+  ext=${found##*.}; [[ "$ext" == svg ]] || ext=png
+  icon="$icons/$name.$ext"
+  cp "$found" "$icon"
+else
+  icon="application-x-executable"
+fi
+
+desktop="$menu/$name.desktop"
+inner=$(find "$root" -maxdepth 1 -name "*.desktop" -print -quit 2>/dev/null || true)
+if [[ -n "$inner" ]]; then
+  # why: reuse the packaged entry to keep Comment, MimeType (OAuth scheme handlers) and actions.
+  # hazard: packaged Electron entries often add --no-sandbox; drop it, sandbox off needs user consent.
+  sed -E -e "s|^Exec=[^ ]*|Exec=$target|" -e '/^Exec=/s/ --no-sandbox//g' \
+    -e "s|^Icon=.*|Icon=$icon|" -e '/^TryExec=/d' \
+    -e '/^X-AppImage-/d' "$inner" >"$desktop"
+else
+  printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=$Name" "Exec=$target %U" \
+    "Icon=$icon" "Categories=Utility;" "Terminal=false" >"$desktop"
+fi
 update-desktop-database "$menu" 2>/dev/null || true
+xdg-desktop-menu forceupdate 2>/dev/null || true
 
 if [[ $want_bin == 1 ]]; then
   mkdir -p "$HOME/.local/bin"
@@ -68,6 +81,7 @@ fi
 
 echo "binary:  $target"
 echo "icon:    $icon"
-echo "desktop: $menu/$name.desktop"
+echo "desktop: $desktop"
 [[ $want_bin == 1 ]] && echo "command: $HOME/.local/bin/$name"
+echo "note:    menu not showing it? reload the menu applet or restart the desktop shell (Cinnamon: Alt+F2, r)"
 exit 0
