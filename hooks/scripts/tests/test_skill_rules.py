@@ -756,6 +756,14 @@ def test_user_prompt_resets_the_cap(monkeypatch, capsys, staged) -> None:
     assert run(monkeypatch, capsys, stop())["decision"] == "block"
 
 
+def test_active_skill_prompt_resets_the_cap(monkeypatch, capsys, staged) -> None:
+    """PR 156 review: /skill re-sent while active is still a new turn."""
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, prompt("/sd-lean keep going"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
 def test_new_proof_resets_the_cap(monkeypatch, capsys, project) -> None:
     """Issue 155: progress between blocks gives back the retries."""
     run(monkeypatch, capsys, skill_call("sd-lean-execute"))
@@ -795,7 +803,7 @@ def test_state_lives_outside_tmp_with_full_session_id() -> None:
 
 
 def test_finish_leaves_no_files(monkeypatch, capsys, project) -> None:
-    """Issue 155: finishing removes the state and its lock."""
+    """Issue 155: finishing removes the state; the empty lock file stays."""
     run(monkeypatch, capsys, skill_call("sd-lean-execute"))
     run(
         monkeypatch,
@@ -803,7 +811,7 @@ def test_finish_leaves_no_files(monkeypatch, capsys, project) -> None:
         bash("python3 validate_checks.py && python3 validate_verification.py"),
     )
     assert run(monkeypatch, capsys, STOP) == {}
-    assert not list(skill_rules.STATE_DIR.iterdir())
+    assert [p.suffix for p in skill_rules.STATE_DIR.iterdir()] == [".lock"]
 
 
 def test_other_skill_parks_progress(monkeypatch, capsys, staged) -> None:

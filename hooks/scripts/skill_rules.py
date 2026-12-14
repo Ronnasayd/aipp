@@ -709,8 +709,8 @@ def _finish(lock: Path, state: dict, out: dict | None = None) -> dict | None:
         restored = parked.pop(next(reversed(parked)))
         _save(lock, {**restored, "parked": parked, "blocks": 0})
         return out
+    # hazard: unlinking the .lock while held lets two waiters lock different inodes
     lock.unlink(missing_ok=True)
-    Path(f"{lock}.lock").unlink(missing_ok=True)
     return out
 
 
@@ -792,7 +792,11 @@ def on_prompt(state_file: Path, text: str) -> str | None:
     """
     for skill in prompt_skills(text):
         if find_rules(skill):
-            return activate(state_file, skill)
+            context = activate(state_file, skill)
+            if context is not None:
+                return context
+            # why: re-sending the active skill is still a new user turn
+            break
     if state_file.exists():
         with locked(state_file) as lock:
             state = _load(lock)
