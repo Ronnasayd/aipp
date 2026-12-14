@@ -9,7 +9,7 @@ rules:
     require:
       - command(validate_plan.py)
     skippable: true
-    step: "2. tlc-spec-lean plan.md -> validate_plan.py exits 0 (short path: answers in request.md)"
+    step: "2. tlc-spec-lean plan.md -> validate_plan.py exits 0 (short path: no plan.md, so RULE_SKIP: plan)"
   - id: persona
     require:
       - file(.specs/features/*/review/plan-persona.md)
@@ -45,7 +45,8 @@ rules:
     step: 9. Review by a fresh sub-agent, written to review.md
   - id: memory
     require:
-      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+      - "skill(ai-memory-durable-pages) | command(ai-memory write-page)
+        | mcp(ai-memory/memory_write_page)"
     skippable: true
     step: 12. Durable memory beyond .specs/STATE.md -> ai-memory-durable-pages
 ---

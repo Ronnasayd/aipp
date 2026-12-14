@@ -657,6 +657,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/skill_rules.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] && uv run --project $AI_PROJECT_ROOT_DIR $CLAUDE_PROJECT_DIR/.claude/hooks/scripts/subagent_response_format_gate.py",
             "timeout": 10
           },

@@ -39,6 +39,7 @@ def project_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     tmp = tmp_path / "tmp"
     tmp.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp))
+    monkeypatch.setattr(skill_rules, "STATE_DIR", tmp_path / "state")
     add_skill(root, "sd-lean-execute", EXEC_RULES)
     return root
 
@@ -204,7 +205,8 @@ def test_settings_never_register_on_failure() -> None:
             for h in g["hooks"]
         )
 
-    assert [count(e) for e in ("UserPromptSubmit", "PostToolUse", "Stop")] == [1, 1, 1]
+    events = ("UserPromptSubmit", "PostToolUse", "SubagentStop", "Stop")
+    assert [count(e) for e in events] == [1, 1, 1, 1]
     assert count("PostToolUseFailure") == 0
     assert not any("checklist_context_watch" in json.dumps(g) for g in hooks.values())
 
@@ -265,10 +267,7 @@ def test_sd_lean_execute_rules_file() -> None:
         ("skill(tlc-implement)", skill_call("tlc-implement"), True),
         (
             "subagent(reviewer-specialist)",
-            {
-                "tool_name": "Agent",
-                "tool_input": {"subagent_type": "reviewer-specialist"},
-            },
+            {"hook_event_name": "SubagentStop", "agent_type": "reviewer-specialist"},
             True,
         ),
         (
@@ -290,7 +289,8 @@ def test_proof_kinds(proof: str, payload: dict, proven: bool) -> None:
     [
         ("Write", "file_path", ".specs/features/x/review.md", True),
         ("Edit", "file_path", "docs/review.md", False),
-        ("MultiEdit", "file_path", ".specs/features/a/b/review.md", True),
+        ("MultiEdit", "file_path", ".specs/features/a/b/review.md", False),
+        ("Write", "file_path", ".specs/features/x/review/review.md", False),
         ("NotebookEdit", "notebook_path", ".specs/features/x/review.md", True),
         ("Read", "file_path", ".specs/features/x/review.md", False),
     ],
@@ -399,6 +399,7 @@ def test_pause_allows_stop_and_advances(monkeypatch, capsys, staged) -> None:
     run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
     assert run(monkeypatch, capsys, stop()) == {}
     assert state()["stage"] == 1
+    run(monkeypatch, capsys, skill_call("generate-docs"))
     out = run(monkeypatch, capsys, stop())
     assert (
         "- build: Build" in out["reason"]
@@ -436,6 +437,7 @@ def test_rule_skip_on_skippable_only(monkeypatch, capsys, staged) -> None:
     """Criterion 21: skippable waived; non-skippable refused; empty reason ignored."""
     assert run(monkeypatch, capsys, stop("RULE_SKIP: plan — resume")) == {}
     assert state()["skips"] == {"plan": "resume"}
+    run(monkeypatch, capsys, bash("git commit -m x"))
     out = run(monkeypatch, capsys, stop("RULE_SKIP: build - nope\nRULE_SKIP: docs —"))
     assert "build is not skippable" in out["reason"]
     assert "docs" in state()["stages"][1][1]["id"] and "docs" not in state()["skips"]
@@ -446,7 +448,9 @@ def test_rule_skip_on_skippable_only(monkeypatch, capsys, staged) -> None:
     [
         ("BLOCKED / TRIED / NEED\nx", True),
         ("**BLOCKED**: x\nTRIED: y\nNEED: z", True),
-        ("- blocked on y", True),
+        ("- blocked on y", False),
+        ("## Blocked", False),
+        ("> **BLOCKED** / TRIED / NEED", True),
         ("this is not BLOCKED here", False),
     ],
 )
@@ -475,6 +479,7 @@ def test_count_resets_on_advance_and_activation(monkeypatch, capsys, staged) -> 
     run(monkeypatch, capsys, stop())
     run(monkeypatch, capsys, stop("RULE_SKIP: plan — resume"))
     assert state()["stage"] == 1
+    run(monkeypatch, capsys, skill_call("generate-docs"))
     assert run(monkeypatch, capsys, stop())["decision"] == "block"
     assert run(monkeypatch, capsys, stop())["decision"] == "block"
     run(monkeypatch, capsys, skill_call("sd-lean-execute"))
@@ -527,7 +532,10 @@ def test_invalid_rules_keep_previous_state(monkeypatch, capsys, project) -> None
 
 
 UI_GATE = ["mcp(playwright) | mcp(chrome-devtools) | command(playwright)"]
-MEMORY = ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+MEMORY = [
+    "skill(ai-memory-durable-pages) | command(ai-memory write-page)"
+    " | mcp(ai-memory/memory_write_page)"
+]
 
 SHIPPED = {
     "sd-lean": (
@@ -705,3 +713,152 @@ def test_unknown_alternative_is_rejected() -> None:
         skill_rules.RulesError, match=re.escape("unknown proof gate(y)")
     ):
         skill_rules.parse_rules(text)
+
+
+def prompt(text: str = "hi") -> dict:
+    """UserPromptSubmit payload."""
+    return {"hook_event_name": "UserPromptSubmit", "prompt": text}
+
+
+def test_proof_from_earlier_stage_does_not_count(monkeypatch, capsys, staged) -> None:
+    """Issue 155 bug 1: a commit seen before the pause does not prove build."""
+    run(monkeypatch, capsys, bash("git commit -m 'docs: adr'"))
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    assert run(monkeypatch, capsys, stop()) == {}
+    run(monkeypatch, capsys, skill_call("generate-docs"))
+    out = run(monkeypatch, capsys, stop())
+    assert (
+        "- build: Build (needs command(git commit), seen before stage 2)"
+        in (out["reason"])
+    )
+
+
+def test_pause_holds_until_next_stage_has_a_proof(monkeypatch, capsys, staged) -> None:
+    """Issue 155 bug 2: talk after the plan never blocks or burns the cap."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    for _ in range(4):
+        assert run(monkeypatch, capsys, stop()) == {}
+    assert state()["stage"] == 1
+
+
+def test_skip_of_next_stage_does_not_end_pause(monkeypatch, capsys, staged) -> None:
+    """Issue 155 bug 2: a RULE_SKIP alone does not start the next stage."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    assert run(monkeypatch, capsys, stop("RULE_SKIP: docs — none")) == {}
+    assert run(monkeypatch, capsys, stop()) == {}
+
+
+def test_user_prompt_resets_the_cap(monkeypatch, capsys, staged) -> None:
+    """Issue 155: blocks from an earlier turn do not count against this one."""
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, prompt())
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
+def test_active_skill_prompt_resets_the_cap(monkeypatch, capsys, staged) -> None:
+    """PR 156 review: /skill re-sent while active is still a new turn."""
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, prompt("/sd-lean keep going"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
+def test_new_proof_resets_the_cap(monkeypatch, capsys, project) -> None:
+    """Issue 155: progress between blocks gives back the retries."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, stop())
+    run(monkeypatch, capsys, bash("python3 validate_checks.py"))
+    assert run(monkeypatch, capsys, stop())["decision"] == "block"
+
+
+def test_blocked_message_records_no_skip(monkeypatch, capsys, staged) -> None:
+    """Issue 155: a BLOCKED stop does not also waive rules."""
+    run(monkeypatch, capsys, stop("BLOCKED / TRIED / NEED\nRULE_SKIP: plan — x"))
+    assert state()["skips"] == {}
+
+
+def test_subagent_stop_records_proof(monkeypatch, capsys, project) -> None:
+    """Issue 155: the hook records proofs on SubagentStop."""
+    add_skill(
+        project,
+        "sub",
+        '---\nrules:\n  - id: r\n    require: ["subagent(reviewer)"]\n---\n',
+    )
+    run(monkeypatch, capsys, skill_call("sub"))
+    run(
+        monkeypatch,
+        capsys,
+        {"hook_event_name": "SubagentStop", "agent_type": "reviewer"},
+    )
+    assert run(monkeypatch, capsys, STOP) == {}
+
+
+def test_state_lives_outside_tmp_with_full_session_id() -> None:
+    """Issue 155: /tmp is writable by the agent; the state is not kept there."""
+    path = skill_rules.state_path("../abcdefgh-1234-x")
+    assert path.parent == skill_rules.STATE_DIR
+    assert path.name == "skill-rules-.._abcdefgh-1234-x.json".replace("..", "__")
+
+
+def test_finish_leaves_no_files(monkeypatch, capsys, project) -> None:
+    """Issue 155: finishing removes the state; the empty lock file stays."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(
+        monkeypatch,
+        capsys,
+        bash("python3 validate_checks.py && python3 validate_verification.py"),
+    )
+    assert run(monkeypatch, capsys, STOP) == {}
+    assert [p.suffix for p in skill_rules.STATE_DIR.iterdir()] == [".lock"]
+
+
+def test_other_skill_parks_progress(monkeypatch, capsys, staged) -> None:
+    """Issue 155: /sd-lean-execute then /sd-lean resume keeps sd-lean's stage."""
+    run(monkeypatch, capsys, bash("python3 validate_plan.py f"))
+    run(monkeypatch, capsys, stop())
+    assert state()["stage"] == 1
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    assert state()["skill"] == "sd-lean-execute"
+    out = run(monkeypatch, capsys, prompt("/sd-lean resume"))
+    assert "stage 2 of 2" in out["hookSpecificOutput"]["additionalContext"]
+    assert state()["skill"] == "sd-lean" and state()["stage"] == 1
+    assert "command(validate_plan.py)" in state()["proofs"]
+
+
+def test_finish_restores_parked_skill(monkeypatch, capsys, staged) -> None:
+    """Issue 155: a parked skill survives the other one finishing."""
+    run(monkeypatch, capsys, skill_call("sd-lean-execute"))
+    run(
+        monkeypatch,
+        capsys,
+        bash("python3 validate_checks.py && python3 validate_verification.py"),
+    )
+    assert run(monkeypatch, capsys, STOP) == {}
+    assert state()["skill"] == "sd-lean"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "see /tmp then /sd-lean",
+        "/sd-lean: build it",
+        "run `/sd-lean` now",
+        "/x:sd-lean",
+    ],
+)
+def test_prompt_activates_first_skill_with_rules(
+    monkeypatch, capsys, project, text
+) -> None:
+    """Issue 155: the first /name that has a RULES.md activates."""
+    add_skill(project, "sd-lean", STAGED_RULES)
+    run(monkeypatch, capsys, prompt(text))
+    assert state()["rules_path"].endswith("sd-lean/RULES.md")
+
+
+def test_path_in_prompt_does_not_activate(monkeypatch, capsys, project) -> None:
+    """A path that ends in a skill name is not a slash command."""
+    add_skill(project, "sd-lean", STAGED_RULES)
+    run(monkeypatch, capsys, prompt("open /home/x/sd-lean please"))
+    assert state() == {}

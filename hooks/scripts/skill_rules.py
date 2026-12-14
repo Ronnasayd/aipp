@@ -17,23 +17,16 @@ from pathlib import Path
 import re
 import shlex
 import sys
-import tempfile
+from typing import TYPE_CHECKING
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
-from typing import TYPE_CHECKING
-
 from utils import (
-    bump_loop_count,
-    detect_skill,
     extract_query_text,
     get_by_key,
     get_hooks_logger,
-    get_session_id_short,
     minify_json,
-    project_dir,
-    read_loop_count,
     split_on_operators,
 )
 
@@ -42,7 +35,6 @@ if TYPE_CHECKING:
 
 LOG = get_hooks_logger("SkillRules")
 
-LOOP_NAMESPACE = "skill-rules-loop"
 UV_RUN_VALUE_FLAGS = {
     "--with",
     "--python",
@@ -54,11 +46,18 @@ UV_RUN_VALUE_FLAGS = {
 }
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 MAX_BLOCKS = 2
+# why: agents wrap the line in markdown (bullet, bold, code) and may put two
+# skips on one line; the reason never runs past the line or the next skip
 SKIP_RE = re.compile(
-    r"^[^\S\n]*RULE_SKIP:[^\S\n]*([A-Za-z0-9_-]+)[^\S\n]*(?:—|:|[^\S\n]-)[^\S\n]*(\S.*)$",
+    r"RULE_SKIP:[*`\s]*([A-Za-z0-9_-]+)[*`]*[^\S\n]*(?:—|\u2013|:|-)"
+    r"[^\S\n]*(.*?)(?=[^\S\n]*(?:[-*]\s*)?RULE_SKIP:|$)",
     re.MULTILINE,
 )
-BLOCKED_RE = re.compile(r"^[\s#*-]*BLOCKED\b", re.MULTILINE | re.IGNORECASE)
+BLOCKED_RE = re.compile(r"^[\s#*>-]*BLOCKED\b", re.MULTILINE)
+SLASH_RE = re.compile(r"(?<![\w/.])/([A-Za-z0-9_][A-Za-z0-9_:-]*)")
+# why: outside /tmp and the project, so protect_files blocks agent writes and
+# the agent cannot forge proofs by editing the state
+STATE_DIR = Path.home() / ".cache" / "claude" / "skill-rules"
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 PROOF_RE = re.compile(r"^(skill|command|subagent|file|tool|mcp)\((.+)\)$")
 SKIP_SYNTAX = (
@@ -77,12 +76,23 @@ def state_path(session_id: str) -> Path:
         session_id: Claude Code session id.
 
     Returns:
-        Path: the session's state file under the OS temp dir.
+        Path: the session's state file under STATE_DIR.
     """
-    return (
-        Path(tempfile.gettempdir())
-        / f"skill-rules-{get_session_id_short(session_id)}.json"
-    )
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", session_id) or "nosession"
+    return STATE_DIR / f"skill-rules-{safe}.json"
+
+
+def prompt_skills(text: str) -> list[str]:
+    """Every /name in a prompt, in order; paths like /a/b are not names.
+
+    Args:
+        text: the user prompt.
+
+    Returns:
+        list[str]: candidate skill names.
+    """
+    return [m.group(1).rstrip(":") for m in SLASH_RE.finditer(text)]
 
 
 def find_rules(skill: str) -> Path | None:
@@ -168,16 +178,35 @@ def _parse_rule(entry: dict, seen: set[str]) -> dict:
 _WRAPPERS = {
     "rtk",
     "uvx",
-    "python",
-    "python3",
-    "py",
     "bash",
     "sh",
+    "zsh",
     "time",
     "nice",
     "exec",
     "npx",
+    "bunx",
+    "pnpx",
+    "yarn",
+    # why: shell keywords that start a command inside if/while/for bodies
+    "if",
+    "then",
+    "else",
+    "elif",
+    "do",
+    "while",
+    "until",
+    "!",
+    "{",
 }
+_PYTHONS = {"python", "python3", "py"}
+_PYTHON_VALUE_FLAGS = {"-X", "-W", "-Q"}
+_RUNNER_VALUE_FLAGS = {"-p", "--package"}
+_PKG_EXEC = {("npm", "exec"), ("npm", "x"), ("pnpm", "exec"), ("pnpm", "dlx")}
+_PKG_EXEC |= {("yarn", "exec"), ("yarn", "dlx")}
+# why: git/make-style global flags whose value would read as the subcommand
+GLOBAL_VALUE_FLAGS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+SHELLS = {"bash", "sh", "zsh"}
 
 
 def _program_words(segment: str) -> list[str]:
@@ -190,30 +219,89 @@ def _program_words(segment: str) -> list[str]:
     while i < len(words):
         word = words[i]
         prev = words[i - 1] if i else ""
-        after_rtk = word == "proxy" and prev == "rtk"
-        module_flag = word == "-m" and prev in {"python", "python3", "py"}
-        if word in _WRAPPERS or ASSIGN_RE.fullmatch(word) or after_rtk or module_flag:
+        nxt = words[i + 1] if i + 1 < len(words) else ""
+        if word in _PYTHONS:
+            i = _skip_python_flags(words, i + 1)
+        elif (word, nxt) in _PKG_EXEC:
+            i = _skip_flags(words, i + 2, _RUNNER_VALUE_FLAGS)
+        elif word in _WRAPPERS or ASSIGN_RE.fullmatch(word) or word == "--":
+            i = _skip_flags(words, i + 1, _RUNNER_VALUE_FLAGS)
+        elif word == "proxy" and prev == "rtk":
             i += 1
         elif word == "env":
-            i += 1
-            i = _skip_flags(words, i, {"-u", "--unset"})
+            i = _skip_flags(words, i + 1, {"-u", "--unset"})
         elif word == "timeout":
             i = _skip_flags(words, i + 1, {"-s", "--signal", "-k", "--kill-after"}) + 1
-        elif word == "uv" and i + 1 < len(words) and words[i + 1] == "run":
+        elif word == "uv" and nxt == "run":
             i = _skip_flags(words, i + 2, UV_RUN_VALUE_FLAGS)
         else:
             break
     return words[i:]
 
 
-def _skip_flags(words: list[str], i: int, takes_value: set[str]) -> int:
+def _skip_python_flags(words: list[str], i: int) -> int:
     while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in _PYTHON_VALUE_FLAGS else 1
+    return i
+
+
+def _skip_flags(words: list[str], i: int, takes_value: set[str]) -> int:
+    while i < len(words) and words[i].startswith("-") and words[i] != "--":
         i += 2 if words[i] in takes_value else 1
     return i
 
 
 def _word_matches(pattern: str, word: str) -> bool:
-    return word == pattern or ("/" not in pattern and Path(word).name == pattern)
+    if word == pattern or word.startswith(f"@{pattern}/"):
+        return True
+    return "/" not in pattern and Path(word).name == pattern
+
+
+def _subshells(segment: str) -> Iterator[str]:
+    """Bodies of the top-level $( ... ) in a segment."""
+    depth, start = 0, 0
+    i = 0
+    while i < len(segment):
+        if segment.startswith("$(", i):
+            if depth == 0:
+                start = i + 2
+            depth += 1
+            i += 2
+            continue
+        if segment[i] == "(" and depth:
+            depth += 1
+        elif segment[i] == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                yield segment[start:i]
+        i += 1
+
+
+def shell_segments(command: str) -> Iterator[str]:
+    """Simple commands of a shell string, entering (..), $(..) and bash -c.
+
+    Args:
+        command: the Bash tool's command string.
+
+    Yields:
+        str: one simple command per segment, nested ones included.
+    """
+    for raw in split_on_operators(command):
+        segment = raw.strip().lstrip("(")
+        while segment.endswith(")") and segment.count(")") > segment.count("("):
+            segment = segment[:-1].rstrip()
+        for body in _subshells(segment):
+            yield from shell_segments(body)
+        yield segment
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            continue
+        for i, word in enumerate(words[:-2]):
+            flag = words[i + 1]
+            if Path(word).name in SHELLS and re.fullmatch(r"-[a-z]*c", flag):
+                yield from shell_segments(words[i + 2])
+                break
 
 
 def command_matches(pattern: str, command: str) -> bool:
@@ -224,17 +312,20 @@ def command_matches(pattern: str, command: str) -> bool:
         command: the Bash tool's command string.
 
     Returns:
-        bool: True when some segment runs the pattern's program with its words in order.
+        bool: True when some segment runs the pattern's program followed, after
+        its global flags, by the pattern's other words in a row.
     """
     wanted = pattern.split()
-    for segment in split_on_operators(command):
+    for segment in shell_segments(command):
         words = _program_words(segment)
-        if not words or "--help" in words or "-h" in words:
+        if not words or {"--help", "-h", "--dry-run"} & set(words):
             continue
         if not _word_matches(wanted[0], words[0]):
             continue
-        rest = iter(words[1:])
-        if all(any(_word_matches(w, x) for x in rest) for w in wanted[1:]):
+        rest = words[_skip_flags(words, 1, GLOBAL_VALUE_FLAGS) :]
+        if len(rest) >= len(wanted) - 1 and all(
+            _word_matches(w, x) for w, x in zip(wanted[1:], rest, strict=False)
+        ):
             return True
     return False
 
@@ -257,53 +348,86 @@ def item_matches(item: str, payload: dict) -> bool:
 
 
 def proof_matches(proof: str, payload: dict) -> bool:
-    """Whether one PostToolUse payload satisfies one proof.
+    """Whether one PostToolUse or SubagentStop payload satisfies one proof.
 
     Args:
         proof: e.g. ``command(check_proofs.py)``.
-        payload: the PostToolUse hook payload.
+        payload: the hook payload.
 
     Returns:
-        bool: True when the tool call is evidence for the proof.
+        bool: True when the event is evidence for the proof.
     """
     kind, arg = PROOF_RE.match(proof).groups()  # type: ignore[union-attr]
-    tool = payload.get("tool_name") or ""
-    tool_input = payload.get("tool_input") or {}
-    return MATCHERS[kind](arg, tool, tool_input)
+    return MATCHERS[kind](arg, payload)
 
 
-def _match_command(arg: str, tool: str, tool_input: dict) -> bool:
+def _tool(payload: dict) -> tuple[str, dict]:
+    tool_input = payload.get("tool_input")
+    return str(payload.get("tool_name") or ""), (
+        tool_input if isinstance(tool_input, dict) else {}
+    )
+
+
+def _match_command(arg: str, payload: dict) -> bool:
+    tool, tool_input = _tool(payload)
     if tool != "Bash" or tool_input.get("run_in_background"):
         return False
     return command_matches(arg, str(tool_input.get("command", "")))
 
 
-def _match_skill(arg: str, tool: str, tool_input: dict) -> bool:
+def _match_skill(arg: str, payload: dict) -> bool:
+    tool, tool_input = _tool(payload)
     name = str(tool_input.get("skill", "")) if tool == "Skill" else ""
     return bool(name) and arg in {name, name.rsplit(":", 1)[-1]}
 
 
-def _match_subagent(arg: str, tool: str, tool_input: dict) -> bool:
-    return tool == "Agent" and tool_input.get("subagent_type") == arg
+def _match_subagent(arg: str, payload: dict) -> bool:
+    # why: the Agent tool call fires at launch (background agents too); only
+    # SubagentStop says the agent ran, and its declared type cannot be renamed
+    return (
+        payload.get("hook_event_name") == "SubagentStop"
+        and payload.get("agent_type") == arg
+    )
 
 
-def _match_file(arg: str, tool: str, tool_input: dict) -> bool:
+def _match_file(arg: str, payload: dict) -> bool:
+    tool, tool_input = _tool(payload)
+    if tool == "Bash":
+        cwd = str(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or "")
+        targets = shell_write_targets(str(tool_input.get("command", "")))
+        return any(_path_matches(arg, os.path.join(cwd, t)) for t in targets)
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     return tool in EDIT_TOOLS and _path_matches(arg, str(path))
 
 
-def _match_tool(arg: str, tool: str, _tool_input: dict) -> bool:
-    return tool == arg
+def _match_tool(arg: str, payload: dict) -> bool:
+    return _tool(payload)[0] == arg
 
 
-def _match_mcp(arg: str, tool: str, tool_input: dict) -> bool:
+def _match_mcp(arg: str, payload: dict) -> bool:
+    tool, tool_input = _tool(payload)
+    server, _, wanted = arg.partition("/")
     parts = tool.split("__")
     if len(parts) < 3 or parts[0] != "mcp":
         return False
-    if parts[1] == arg or parts[1].endswith(f"_{arg}"):
-        return True
+    if parts[1] == server or parts[1].endswith(f"_{server}"):
+        return not wanted or parts[-1] == wanted
     # why: behind mcp-manager every backend shares one tool name; server is an arg
-    return parts[-1] == "call_tool" and tool_input.get("server") == arg
+    if parts[-1] == "call_tool" and tool_input.get("server") == server:
+        return not wanted or tool_input.get("tool_name") == wanted
+    if parts[-1] == "execute_code" and not wanted:
+        return _code_calls(server, str(tool_input.get("code", "")))
+    return False
+
+
+def _code_calls(server: str, code: str) -> bool:
+    module = re.escape(server.replace("-", "_"))
+    quoted = re.escape(server)
+    return bool(
+        re.search(rf"call_mcp_tool\(\s*['\"]{quoted}['\"]", code)
+        or re.search(rf"from\s+servers\s+import\s+[^\n]*\b{module}\b", code)
+        or re.search(rf"\bservers\.{module}\b", code)
+    )
 
 
 MATCHERS = {
@@ -315,15 +439,56 @@ MATCHERS = {
     "tool": _match_tool,
 }
 
+REDIRECT_RE = re.compile(r"^\d?>>?(.*)$")
+
+
+def shell_write_targets(command: str) -> list[str]:
+    """Files a shell command writes through >, >> or tee.
+
+    Args:
+        command: the Bash tool's command string.
+
+    Returns:
+        list[str]: target paths as written in the command.
+    """
+    targets = []
+    for segment in shell_segments(command):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            continue
+        targets += [t for i in range(len(words)) if (t := _redirect_target(words, i))]
+        if words and Path(words[0]).name == "tee":
+            targets += [w for w in words[1:] if not w.startswith("-")]
+    return targets
+
+
+def _redirect_target(words: list[str], i: int) -> str:
+    """File that word i redirects output to, or "" (fd dups like 2>&1 excluded)."""
+    match = REDIRECT_RE.match(words[i])
+    if not match:
+        return ""
+    target = match.group(1) or (words[i + 1] if i + 1 < len(words) else "")
+    return "" if target.startswith("&") else target
+
 
 def _path_matches(glob: str, path: str) -> bool:
+    """Match per path segment, so ``*`` never crosses ``/``.
+
+    A relative glob is anchored at the path's end: ``./x``, an absolute path in
+    the project, or one in a worktree elsewhere all match the same glob.
+    """
     if not path:
         return False
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or ""
-    candidates = [path]
-    if root and path.startswith(root.rstrip("/") + "/"):
-        candidates.append(path[len(root.rstrip("/")) + 1 :])
-    return any(fnmatch.fnmatchcase(c, glob) for c in candidates)
+    want = Path(os.path.normpath(glob)).parts
+    have = Path(os.path.normpath(path)).parts
+    if os.path.isabs(glob):
+        tail = have
+    else:
+        tail = have[-len(want) :] if len(have) >= len(want) else ()
+    return len(tail) == len(want) and all(
+        fnmatch.fnmatchcase(h, w) for h, w in zip(tail, want, strict=True)
+    )
 
 
 @contextlib.contextmanager
@@ -352,21 +517,29 @@ def _save(path: Path, state: dict) -> None:
     path.write_text(json.dumps(state), encoding="utf-8")
 
 
-def _missing(rule: dict, proofs: set[str]) -> str:
-    return ", ".join(p for p in rule["require"] if p not in proofs)
+def _proven(state: dict, proof: str, stage: int) -> bool:
+    # invariant: a proof counts for stage k only if seen once k could open
+    return state.get("seen", {}).get(proof, -1) >= stage
+
+
+def _missing(state: dict, rule: dict, stage: int) -> str:
+    return ", ".join(
+        p + (f", seen before stage {stage + 1}" if p in state["proofs"] else "")
+        for p in rule["require"]
+        if not _proven(state, p, stage)
+    )
 
 
 def _rule_line(rule: dict) -> str:
     return f"- {rule['id']}: {rule['step']}"
 
 
-def activate(state_file: Path, skill: str, payload: dict) -> str | None:
-    """Activate a skill's rules.
+def activate(state_file: Path, skill: str) -> str | None:
+    """Activate a skill's rules, parking the active skill's progress.
 
     Args:
         state_file: session state path.
         skill: skill name as invoked.
-        payload: hook payload (for the project root).
 
     Returns:
         str | None: additionalContext to emit, or None.
@@ -378,45 +551,44 @@ def activate(state_file: Path, skill: str, payload: dict) -> str | None:
         stages = parse_rules(rules_path.read_text(encoding="utf-8"))
     except RulesError as exc:
         return f"{rules_path} is invalid and was not activated: {exc}"
+    key = str(rules_path)
     with locked(state_file) as lock:
         state = _load(lock)
-        if state.get("rules_path") == str(rules_path):
+        if state.get("rules_path") == key:
             return None
-        _save(
-            lock,
-            {
+        parked = state.pop("parked", {})
+        if _active(state):
+            parked[state["rules_path"]] = state
+        new = parked.pop(key, None)
+        resumed = bool(new and new.get("stages") == stages)
+        if not resumed:
+            new = {
                 "skill": skill,
-                "rules_path": str(rules_path),
+                "rules_path": key,
                 "stages": stages,
                 "stage": 0,
                 "proofs": [],
                 "skips": {},
                 "reminded": [],
-            },
-        )
-    reset_count(payload)
+            }
+        new["parked"] = parked
+        new["blocks"] = 0
+        _save(lock, new)
+    stage = new["stage"]
     lines = [
-        f"Skill {skill} rules ({rules_path}), stage 1 of {len(stages)}:",
+        f"Skill {skill} rules ({rules_path}), "
+        f"{'resumed at ' if resumed else ''}stage {stage + 1} of {len(stages)}:",
         *(
             _rule_line(r) + (" (skippable)" if r["skippable"] else "")
-            for r in stages[0]
+            for r in stages[stage]
         ),
         SKIP_SYNTAX,
     ]
     return "\n".join(lines)
 
 
-def reset_count(payload: dict) -> None:
-    """Zero the Stop retry count for this session.
-
-    Args:
-        payload: hook payload.
-    """
-    bump_loop_count(project_dir(payload), LOOP_NAMESPACE, _count_key(payload), 0)
-
-
-def _count_key(payload: dict) -> str:
-    return get_session_id_short(get_by_key(payload, "session_id") or "")
+def _active(state: dict) -> bool:
+    return bool(state.get("stages"))
 
 
 def record_proofs(state_file: Path, payload: dict) -> None:
@@ -428,7 +600,7 @@ def record_proofs(state_file: Path, payload: dict) -> None:
     """
     with locked(state_file) as lock:
         state = _load(lock)
-        if not state:
+        if not _active(state):
             return
         matched = {
             p
@@ -439,13 +611,17 @@ def record_proofs(state_file: Path, payload: dict) -> None:
         }
         if not matched:
             return
+        if not matched <= set(state["proofs"]):
+            state["blocks"] = 0
         state["proofs"] = sorted({*state["proofs"], *matched})
         # invariant: a proof opens stage k only if seen while k was current, or
-        # after the stage before k was fully proven
-        opens = state["stage"] + (0 if pending_rules(state, state["stage"]) else 1)
+        # after the stage before k was fully proven (this call's proofs included)
         seen = state.setdefault("seen", {})
-        for proof in matched:
-            seen[proof] = max(seen.get(proof, -1), opens)
+        for opens in (state["stage"], state["stage"] + 1):
+            if opens > state["stage"] and pending_rules(state, state["stage"]):
+                break
+            for proof in matched:
+                seen[proof] = max(seen.get(proof, -1), opens)
         _save(lock, state)
 
 
@@ -459,13 +635,12 @@ def pending_rules(state: dict, stage: int) -> list[dict]:
     Returns:
         list[dict]: the pending rules.
     """
-    proofs = set(state["proofs"])
     return [
         r
         for r in state["stages"][stage]
         if r["require"]
         and r["id"] not in state["skips"]
-        and not set(r["require"]) <= proofs
+        and not all(_proven(state, p, stage) for p in r["require"])
     ]
 
 
@@ -481,17 +656,21 @@ def record_skips(state: dict, message: str) -> list[str]:
     """
     rules = {r["id"]: r for stage in state["stages"] for r in stage}
     refused = []
-    for rule_id, reason in SKIP_RE.findall(message):
+    for rule_id, raw in SKIP_RE.findall(message):
+        reason = raw.strip().strip("*`").strip()
         rule = rules.get(rule_id)
-        if rule and rule["skippable"]:
-            state["skips"][rule_id] = reason.strip()
+        if rule and rule["skippable"] and reason:
+            state["skips"][rule_id] = reason
         elif rule:
             refused.append(rule_id)
     return refused
 
 
 def stage_started(state: dict, stage: int) -> bool:
-    """Whether any rule of a stage has a skip, or a proof seen once it could open it.
+    """Whether any rule of a stage has a proof seen once it could open it.
+
+    A RULE_SKIP alone does not start a stage: written at the pause, it would
+    turn the pause into a block.
 
     Args:
         state: session state.
@@ -500,10 +679,8 @@ def stage_started(state: dict, stage: int) -> bool:
     Returns:
         bool: True when the agent already worked on that stage.
     """
-    seen = state.get("seen", {})
     return any(
-        r["id"] in state["skips"] or any(seen.get(p, -1) >= stage for p in r["require"])
-        for r in state["stages"][stage]
+        _proven(state, p, stage) for r in state["stages"][stage] for p in r["require"]
     )
 
 
@@ -512,9 +689,9 @@ def _reminders(state: dict, stage: int) -> list[dict]:
 
 
 def _block_reason(state: dict, pending: list[dict], refused: list[str]) -> str:
-    proofs = set(state["proofs"])
+    stage = state["stage"]
     lines = [f"Skill {state['skill']} rules not done ({state['rules_path']}):"]
-    lines += [f"{_rule_line(r)} (needs {_missing(r, proofs)})" for r in pending]
+    lines += [f"{_rule_line(r)} (needs {_missing(state, r, stage)})" for r in pending]
     lines += [f"{rule_id} is not skippable" for rule_id in refused]
     reminders = _reminders(state, state["stage"])
     if reminders:
@@ -525,21 +702,24 @@ def _block_reason(state: dict, pending: list[dict], refused: list[str]) -> str:
     return "\n".join(lines)
 
 
-def _finish(lock: Path, payload: dict, out: dict | None = None) -> dict | None:
+def _finish(lock: Path, state: dict, out: dict | None = None) -> dict | None:
+    parked = state.get("parked") or {}
+    if parked:
+        # why: the skill active before this one resumes where it was
+        restored = parked.pop(next(reversed(parked)))
+        _save(lock, {**restored, "parked": parked, "blocks": 0})
+        return out
+    # hazard: unlinking the .lock while held lets two waiters lock different inodes
     lock.unlink(missing_ok=True)
-    reset_count(payload)
     return out
 
 
-def evaluate_stage(
-    lock: Path, state: dict, payload: dict, refused: list[str]
-) -> dict | None:
+def evaluate_stage(lock: Path, state: dict, refused: list[str]) -> dict | None:
     """Decide the Stop for the current stage, advancing past started ones.
 
     Args:
         lock: held state lock.
         state: session state.
-        payload: Stop payload.
         refused: RULE_SKIP ids that were not skippable.
 
     Returns:
@@ -547,17 +727,20 @@ def evaluate_stage(
     """
     while True:
         stage = state["stage"]
+        if stage and not stage_started(state, stage):
+            # why: the pause holds until the agent works on the next stage
+            _save(lock, state)
+            return None
         pending = pending_rules(state, stage)
         if pending:
-            root, key = project_dir(payload), _count_key(payload)
-            count = read_loop_count(root, LOOP_NAMESPACE, key) + 1
+            count = state.get("blocks", 0) + 1
             if count > MAX_BLOCKS:
                 names = ", ".join(r["id"] for r in pending)
                 msg = (
                     f"Skill {state['skill']} rules left undone: {names}; rules cleared."
                 )
-                return _finish(lock, payload, {"systemMessage": msg})
-            bump_loop_count(root, LOOP_NAMESPACE, key, count)
+                return _finish(lock, state, {"systemMessage": msg})
+            state["blocks"] = count
             state["reminded"] = sorted({*state["reminded"], stage})
             _save(lock, state)
             return {
@@ -573,12 +756,9 @@ def evaluate_stage(
             ]
             return {"decision": "block", "reason": "\n".join(lines)}
         if stage == len(state["stages"]) - 1:
-            return _finish(lock, payload)
+            return _finish(lock, state)
         state["stage"] = stage + 1
-        reset_count(payload)
-        if not stage_started(state, stage + 1):
-            _save(lock, state)
-            return None
+        state["blocks"] = 0
 
 
 def on_stop(state_file: Path, payload: dict) -> dict | None:
@@ -594,13 +774,36 @@ def on_stop(state_file: Path, payload: dict) -> dict | None:
     message = str(get_by_key(payload, "last_assistant_message") or "")
     with locked(state_file) as lock:
         state = _load(lock)
-        if not state:
+        if not _active(state) or BLOCKED_RE.search(message):
             return None
         refused = record_skips(state, message)
-        if BLOCKED_RE.search(message):
-            _save(lock, state)
-            return None
-        return evaluate_stage(lock, state, payload, refused)
+        return evaluate_stage(lock, state, refused)
+
+
+def on_prompt(state_file: Path, text: str) -> str | None:
+    """Activate the first /skill with a RULES.md; a new turn zeroes the cap.
+
+    Args:
+        state_file: session state path.
+        text: the user prompt.
+
+    Returns:
+        str | None: additionalContext to emit, or None.
+    """
+    for skill in prompt_skills(text):
+        if find_rules(skill):
+            context = activate(state_file, skill)
+            if context is not None:
+                return context
+            # why: re-sending the active skill is still a new user turn
+            break
+    if state_file.exists():
+        with locked(state_file) as lock:
+            state = _load(lock)
+            if _active(state) and state.get("blocks"):
+                state["blocks"] = 0
+                _save(lock, state)
+    return None
 
 
 def main() -> None:
@@ -616,8 +819,7 @@ def main() -> None:
     state_file = state_path(get_by_key(payload, "session_id") or "")
     out: dict | None = None
     if event == "UserPromptSubmit":
-        skill = detect_skill(extract_query_text(payload) or "")
-        context = activate(state_file, skill, payload) if skill else None
+        context = on_prompt(state_file, extract_query_text(payload) or "")
         if context:
             out = {
                 "hookSpecificOutput": {
@@ -629,7 +831,7 @@ def main() -> None:
         context = None
         if payload.get("tool_name") == "Skill" and not payload.get("agent_id"):
             skill = str((payload.get("tool_input") or {}).get("skill", ""))
-            context = activate(state_file, skill, payload) if skill else None
+            context = activate(state_file, skill) if skill else None
         record_proofs(state_file, payload)
         if context:
             out = {
@@ -638,6 +840,8 @@ def main() -> None:
                     "additionalContext": context,
                 }
             }
+    elif event == "SubagentStop":
+        record_proofs(state_file, payload)
     elif event == "Stop":
         out = on_stop(state_file, payload)
     if out:
