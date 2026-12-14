@@ -26,7 +26,8 @@ rules:
     step: "UI regression gate — Playwright on screens the feature did not set out to change"
   - id: memory
     require:
-      ["skill(ai-memory-durable-pages) | command(ai-memory) | mcp(ai-memory)"]
+      - "skill(ai-memory-durable-pages) | command(ai-memory write-page)
+        | mcp(ai-memory/memory_write_page)"
     skippable: true
     step: "Save permanent memory — ai-memory-durable-pages, only what the next session cannot rediscover"
 ---
