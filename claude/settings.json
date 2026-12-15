@@ -16,7 +16,8 @@
     "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "5m",
     "SKILL_MODE_ENFORCE_AUTO": "1",
     "CAVEMAN_DEFAULT_MODE": "ultracave",
-    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "DISABLE_AUTOUPDATER": "1"
   },
   "attribution": {
     "commit": "",
