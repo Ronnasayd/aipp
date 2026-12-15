@@ -178,3 +178,31 @@ test("diff tab also lists the session repo's changed and untracked files", async
   expect(nameOnly.argv).toContain("--no-renames");
   expect(await listText(pane)).toContain("↗ bash-edited.ts");
 });
+
+test("diff tab shows only the parent dir and name of deep paths", async ($, on) => {
+  const { band, pane } = await start($, on, {
+    repoFiles: { "rev-parse": "/repo\n", diff: "src/deep/x.ts\0" }
+  });
+  await $.tool.call({
+    tool: "Edit",
+    file_path: "/home/u/proj/src/deep/y.ts",
+    tool_use_id: "e"
+  } as never);
+  await band.press({ key: "diff" });
+
+  expect(await listText(pane)).toBe("↗ …/deep/y.ts+12 −3↗ …/deep/x.ts+12 −3");
+  expect(
+    await pane.find({ type: "Button", key: "vscode-/repo/src/deep/x.ts" })
+  ).toBeDefined();
+});
+
+test("diff tab shortens the path of a removed untracked file", async ($, on) => {
+  const { band, pane } = await start($, on, { tracked: false, exists: false });
+  await $.tool.call({
+    tool: "Write",
+    file_path: "/home/u/proj/tmp/gone.txt",
+    tool_use_id: "w"
+  } as never);
+  await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("…/tmp/gone.txt --- Removed");
+});
