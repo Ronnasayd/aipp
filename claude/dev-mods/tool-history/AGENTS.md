@@ -76,8 +76,8 @@
   so Bash edits show too. Deduped, capped at 50 files (`MAX_DIFF_FILES`).
 - No diff text in the pane: each file is one row, a `↗ <path>` Button
   (key `vscode-<path>` with the full path; label shows only the parent dir
-  and name, `…/dir/name`, for deeper paths) plus `git diff --numstat` counts: `+N` green, `−M` red, zero
-  sides omitted. Untracked = `(novo)`, tracked but gone = `(removido)`,
+  and name, `…/dir/name`, for deeper paths) plus `git diff --numstat`
+  counts: `+N` green, `−M` red, zero sides omitted. Untracked = `(novo)`, tracked but gone = `(removido)`,
   numstat `-` = `(binário)`. Files with no changes are hidden.
 - Untracked or out-of-repo files count against `/dev/null` (`--no-index`).
   An untracked file that no longer exists shows a red `<path> --- Removed`

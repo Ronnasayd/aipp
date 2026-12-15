@@ -180,7 +180,7 @@ test("diff tab also lists the session repo's changed and untracked files", async
 });
 
 test("diff tab shows only the parent dir and name of deep paths", async ($, on) => {
-  const { band, pane } = await start($, on, {
+  const { band, pane, runs } = await start($, on, {
     repoFiles: { "rev-parse": "/repo\n", diff: "src/deep/x.ts\0" }
   });
   await $.tool.call({
@@ -191,9 +191,19 @@ test("diff tab shows only the parent dir and name of deep paths", async ($, on) 
   await band.press({ key: "diff" });
 
   expect(await listText(pane)).toBe("↗ …/deep/y.ts+12 −3↗ …/deep/x.ts+12 −3");
-  expect(
-    await pane.find({ type: "Button", key: "vscode-/repo/src/deep/x.ts" })
-  ).toBeDefined();
+  await pane.press({ key: "vscode-/repo/src/deep/x.ts" });
+  const show = runs.find((r) => r.argv[1] === "show")!;
+  expect(show.argv).toEqual(["git", "show", "HEAD:./src/deep/x.ts"]);
+  const code = runs.find((r) => r.argv[0] === "code")!;
+  expect(code.argv.at(-1)).toBe("/repo/src/deep/x.ts");
+});
+
+test("diff tab keeps paths of up to two segments as they are", async ($, on) => {
+  const { band, pane } = await start($, on, {
+    repoFiles: { "rev-parse": "/repo\n", diff: "src/a.ts\0" }
+  });
+  await band.press({ key: "diff" });
+  expect(await listText(pane)).toBe("↗ src/a.ts+12 −3");
 });
 
 test("diff tab shortens the path of a removed untracked file", async ($, on) => {

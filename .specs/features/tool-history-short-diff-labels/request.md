@@ -18,6 +18,6 @@ Issue: https://github.com/Ronnasayd/aipp/issues/157
 
 **Approved**: 2026-12-15 - auto-approved, autonomous mode (issue #157)
 
-**Review:** pending
+**Review:** sent at 6973d5b
 
-**Fix pass:** pending
+**Fix pass:** done - added press test for shortened label (full path to git show and code --diff), 2-segment relative path test, rewrapped AGENTS.md line
