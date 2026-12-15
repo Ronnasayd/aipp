@@ -56,13 +56,14 @@ Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-spec
 
 ## Commands
 
-| Command                 | Use                                                                 |
-| ----------------------- | ------------------------------------------------------------------- |
-| `/ai-memory-audit`      | Check each durable memory page against the code; delete stale ones  |
-| `/create-commit.prompt` | Create a commit from the current changes                            |
-| `/create-pr.prompt`     | Open a PR from the current branch with a generated description      |
-| `/readonly`             | Toggle readonly mode, which blocks edits and write-capable commands |
-| `/step-by-step.prompt`  | Write up how a result was reached, reusable as a skill later        |
+| Command                 | Use                                                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/ai-memory-audit`      | Check each durable memory page against the code; delete stale ones                                                                                               |
+| `/autonomous-e2e`       | From a bug or feature description: validate it in the repo, open an issue, build it with `sd-lean`, open the PR. It does not stop for questions or plan approval |
+| `/create-commit.prompt` | Create a commit from the current changes                                                                                                                         |
+| `/create-pr.prompt`     | Open a PR from the current branch with a generated description                                                                                                   |
+| `/readonly`             | Toggle readonly mode, which blocks edits and write-capable commands                                                                                              |
+| `/step-by-step.prompt`  | Write up how a result was reached, reusable as a skill later                                                                                                     |
 
 The full list is the `commands/` directory. `/save-session-memory` and `/verify-hook` are retired and live only in `legacy/commands/`.
 
