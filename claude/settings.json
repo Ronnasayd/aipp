@@ -1014,7 +1014,6 @@
     "type": "command",
     "command": "bash \"$AI_PROJECT_ROOT_DIR/scripts/subagent-statusline.sh\""
   },
-  "appendPlugins": ["skill-model-enforcer@inline"],
   "enabledPlugins": {
     "caveman@caveman": true,
     "rag-rat@rag-rat": true,
@@ -1026,6 +1025,7 @@
     "prismantis@prismantis": true,
     "image-view@claude-image-view": true
   },
+  "appendPlugins": ["skill-model-enforcer@inline"],
   "extraKnownMarketplaces": {
     "caveman": {
       "source": {
@@ -1094,6 +1094,11 @@
     "prismantis@prismantis": {
       "options": {
         "theme": "dracula"
+      }
+    },
+    "ponytail@ponytail": {
+      "options": {
+        "ledger": false
       }
     }
   },
