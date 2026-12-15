@@ -1,10 +1,10 @@
 """Tests for scripts/disable-mcps-default.py (Claude and Codex)."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
 
 SCRIPT = Path(__file__).parents[1] / "disable-mcps-default.py"
 
@@ -21,7 +21,7 @@ def test_disables_in_claude_json_and_codex_config(tmp_path: Path) -> None:
     toml = with_codex / ".codex" / "config.toml"
     toml.write_text(
         '[mcp_servers."aipp_burp"]\ncommand = "b"\n\n'
-        '[mcp_servers."aipp_github"]\ncommand = "g"\n'
+        '[mcp_servers."aipp_context7"]\ncommand = "g"\n'
     )
     toml.chmod(0o600)
     claude = tmp_path / ".claude.json"
@@ -39,6 +39,6 @@ def test_disables_in_claude_json_and_codex_config(tmp_path: Path) -> None:
     assert "aipp:burp" in projects[str(without_codex)]["disabledMcpServers"]
     servers = tomllib.loads(toml.read_text())["mcp_servers"]
     assert servers["aipp_burp"]["enabled"] is False
-    assert "enabled" not in servers["aipp_github"]
+    assert "enabled" not in servers["aipp_context7"]
     assert oct(toml.stat().st_mode & 0o777) == "0o600"
     assert "1 codex" in result.stdout
