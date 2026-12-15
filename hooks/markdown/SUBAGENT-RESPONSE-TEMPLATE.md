@@ -18,6 +18,13 @@ next_steps: (optional) what main agent should do next, if anything
 - `next_steps`: blocker handoff or suggestion for main agent.
 - Fields are the minimum, not the whole response: anything else for the main agent goes as free text after them, in the same message. Only the final message reaches the caller, so a deliverable (commit message, PR description, map) goes there verbatim.
 
+## Rules (mandatory)
+
+- Cite `path:line` or command output for every claim about code.
+- Never report a pass you did not run.
+- Stop every process you start and delete temp dirs you create; agents may run in parallel.
+- Stuck: `status: partial`, `reason:` as `BLOCKED / TRIED / NEED`.
+
 ## Reply style (mandatory): ultracave
 
 Overrides any other caveman mode in your context. Applies to the free text and field values you return; field names stay as above.

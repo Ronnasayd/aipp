@@ -1,9 +1,9 @@
 ---
 name: agent-creator
-description: Create, rewrite, or modernize subagent definition files (.agent.md) in the lean modern form - a routing description that says when and when not to use the agent, minimal tools and model, a short body with the agent's situation, the few invariants the model would not follow on its own, and an output section that defers to the response template the harness injects. Use when the user says "create an agent for X", "make a specialist agent", "add a new agent", "improve this agent", "modernize my agents", "this agent needs too much babysitting", or edits any .agent.md file. Do NOT use for skills (SKILL.md) or hooks.
+description: Create, rewrite, or modernize subagent definition files (.agent.md) in the lean modern form - a routing description that says when and when not to use the agent, minimal tools and model, a short body with the agent's situation, the few invariants the model would not follow on its own, and an output section that defers to the response template the harness injects. Use when the user says "create an agent for X", "make a specialist agent", "add a new agent", "improve this agent", "modernize my agents", "this agent needs too much babysitting", "re-audit agents after a model upgrade", or edits any .agent.md file. Do NOT use for skills (SKILL.md) or hooks.
 metadata:
   author: Ronnasayd Machado - github.com/Ronnasayd
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # Agent Creator
@@ -20,8 +20,8 @@ tools / disallowedTools: <minimum for the role>
 model / effort: <sized to the role's cost>
 ---
 
-<Situation, 1-3 sentences: starts without the caller's conversation, only the
-final report reaches the caller, what it may and may not change.>
+<Situation, 1-2 sentences: the role, and what it may and may not change
+beyond what `tools` already limits.>
 
 - <invariant 1>
 - <invariant 2-5>
@@ -36,14 +36,15 @@ Aim for 15-30 body lines. Longer means something from the cut list survived.
 
 ## Keep vs. cut
 
-| Keep                                                                                                                                                                                                                | Cut                                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `description` with triggers **and** "do not use for" near misses                                                                                                                                                    | Numbered workflows (understand, plan, implement, test)                                        |
-| Tool restriction (`tools`, `disallowedTools`), `model`, `effort`                                                                                                                                                    | Personas ("You are a senior...")                                                              |
-| Situation: isolated context, only the report returns                                                                                                                                                                | Generic good practice (AAA tests, test naming, "reuse code")                                  |
-| Non-obvious invariants: read-only, cite `path:line`, never report a pass you did not run, never GO with an open blocker, stop processes you start (agents may run in parallel), `BLOCKED / TRIED / NEED` when stuck | Rules already in `AGENTS.md` / `CLAUDE.md`                                                    |
-| Role-specific output: verdict, findings, modes, plan sections                                                                                                                                                       | Lists of skill names (the harness lists enabled skills; names in the body may not be enabled) |
-| Mapping from the role's result to `status`                                                                                                                                                                          | Wrappers with no function (`<instructions>`)                                                  |
+| Keep                                                                                                                                               | Cut                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `description` with triggers **and** "do not use for" near misses                                                                                   | Numbered workflows (understand, plan, implement, test)                                                  |
+| Tool restriction (`tools`, `disallowedTools`), `model`, `effort`                                                                                   | Personas ("You are a senior...")                                                                        |
+| Situation: what it may change beyond what `tools` already limits                                                                                   | Generic good practice (AAA tests, test naming, "reuse code")                                            |
+| Role invariants the injected template does not carry: never GO with an open blocker, never edit existing source (QA), never pick a design decision | Rules already in the injected template, `AGENTS.md` or `CLAUDE.md`                                      |
+| Role-specific output: verdict, findings, modes, plan sections                                                                                      | Lists of skill names (the harness lists enabled skills; names in the body may not be enabled)           |
+| Mapping from the role's result to `status`                                                                                                         | Wrappers with no function (`<instructions>`)                                                            |
+|                                                                                                                                                    | Explicit verification steps ("verify at the end", "use a subagent to check"): modern models over-verify |
 
 Test for each line: would a capable model, given only the task, do this anyway? If yes, cut it. If skipping it would cause wrong behavior, data loss, wasted retries, or an unusable report, keep it.
 
@@ -73,6 +74,8 @@ grep -rln "RESPONSE-TEMPLATE\|SubagentStart\|SubagentStop" --exclude-dir={.git,n
 Read both the template and the gate that validates it (required fields, block conditions). In this repo: `hooks/markdown/SUBAGENT-RESPONSE-TEMPLATE.md`, injected by `hooks/scripts/subagent_guidelines.py`, enforced by `hooks/scripts/subagent_response_format_gate.py` (blocks the stop when `status:` is missing, or `reason:` is missing on a non-success status).
 
 An agent-specific format that drops required fields makes the gate block the stop and force retries.
+
+List every rule the template carries. The body never repeats one; a rule every subagent needs goes into the template, not into each agent.
 
 ### 4. Check consumers before changing structure
 
@@ -105,7 +108,7 @@ uv run --project scripts pytest -q \
 git diff --stat agents/
 ```
 
-Then, when the change is more than cosmetic, run the agent on 2-3 realistic tasks (concrete, multi-step, in its scope) and one near miss that should route elsewhere. Read the transcript, not only the report: a wasted step points to a line to remove; a wrong action points to a missing invariant. Change one thing at a time.
+Then, when the change is more than cosmetic, run the agent on 2-3 realistic tasks (concrete, multi-step, in its scope) and one near miss that should route elsewhere. Read the transcript, not only the report: a wasted step points to a line to remove; a wrong action points to a missing invariant. Change one thing at a time. On a model change, rerun the same tasks and cut lines the new model no longer needs.
 
 ### 8. Report
 
@@ -115,7 +118,7 @@ State what changed, the line counts before and after, and the test result. Name 
 
 - [ ] Description has triggers and "do not use for" near misses
 - [ ] Minimum tools; model and effort fit the role
-- [ ] No workflow, persona, generic practice, skill-name lists, or duplicated project rules
+- [ ] No workflow, persona, generic practice, skill-name lists, verification steps, or rules duplicated from the injected template / `AGENTS.md`
 - [ ] Only invariants the model would not follow unaided
 - [ ] Output defers to the injected template and adds only the role-specific block
 - [ ] Result-to-`status` mapping stated where the role has a verdict

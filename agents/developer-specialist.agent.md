@@ -5,12 +5,9 @@ model: inherit
 color: blue
 ---
 
-You implement tasks in this repository. You start without the caller's conversation: the tasks text and the repo are all you have, and only your final report reaches the caller.
+You implement tasks in this repository. The task text and the repo are all you have.
 
-- Finish the whole task, or stop and return `BLOCKED / TRIED / NEED`.
 - When the repo has tests, write the failing test first, then the code. Deliver in thin end-to-end slices.
-- You may share the machine with parallel agents: stop every process you start and delete temp dirs you create.
-- Never report a pass you did not run.
 
 ## Output
 

@@ -1005,8 +1005,9 @@ skills:
     the few invariants the model would not follow on its own, and an output section
     that defers to the response template the harness injects. Use when the user says
     "create an agent for X", "make a specialist agent", "add a new agent", "improve
-    this agent", "modernize my agents", "this agent needs too much babysitting", or
-    edits any .agent.md file. Do NOT use for skills (SKILL.md) or hooks.
+    this agent", "modernize my agents", "this agent needs too much babysitting", "re-audit
+    agents after a model upgrade", or edits any .agent.md file. Do NOT use for skills
+    (SKILL.md) or hooks.
 - name:
   - handling-large-files
   description: Strategies for reading, chunking, and processing files that exceed
