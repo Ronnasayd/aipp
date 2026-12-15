@@ -14,7 +14,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.0",
     "textual>=0.80",
-    "types-pyyaml>=6.0.12.20260906",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 # why: tests live in <dir>/tests/ and import the script modules one level up.
