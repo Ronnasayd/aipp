@@ -14,6 +14,7 @@ if [[ "${CLAUDE_INSTALL_SKIP_AUTO_CONTEXT:-}" != "1" ]]; then
       "<!-- END:AUTO-GENERATED-CONTEXT:DO-NOT-MODIFY -->" \
       "$INSTRUCTIONS_CONTEXT" \
       "$LOCAL/AGENTS.md"
+    npx prettier --write "$LOCAL/AGENTS.md" >/dev/null 2>&1 || true
 fi
 
 if [[ "${CLAUDE_INSTALL_SKIP_CLAUDE_MD:-}" != "1" ]]; then
