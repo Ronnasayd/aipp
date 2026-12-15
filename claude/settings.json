@@ -69,6 +69,10 @@
       "Bash(chmod:*)"
     ],
     "deny": [
+      "Agent(general-purpose)",
+      "Agent(caveman:cavecrew-investigator)",
+      "Agent(caveman:cavecrew-builder)",
+      "Agent(caveman:cavecrew-reviewer)",
       "Bash(del:*)",
       "Bash(sudo:*)",
       "Bash(su:*)",
