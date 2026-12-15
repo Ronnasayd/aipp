@@ -51,6 +51,9 @@ alias slt="bash $AI_PROJECT_ROOT_DIR/docker/litellm/start-litellm.sh" # Start lo
 alias 9cl="ANTHROPIC_MODEL=omnirouter-low claude" # Run Claude via 9router low-cost model tier: 9router-claude-low
 alias 9ch="ANTHROPIC_MODEL=omnirouter-high claude" # Run Claude via 9router high-cost model tier: 9router-claude-high
 alias dms="$AI_PROJECT_ROOT_DIR/scripts/disable-mcps-default.py" # Disable default MCP servers: disable-mcps
+# why: fzf picker in shell, keeps the python script free of subprocess calls
+tmcp() { local s="$AI_PROJECT_ROOT_DIR/scripts/toggle-mcps.py"; (( $# )) && { "$s" "$@"; return; }; local -a p=("${(@f)$("$s" | fzf -m --prompt="toggle> " | cut -c5-)}"); [[ -n "$p" ]] && "$s" "${p[@]}"; } # Toggle user-scope MCP servers in .claude.json (fzf picker, names, or --all): toggle-mcps
+alias tmcpa="tmcp --all" # Toggle all user-scope MCP servers in .claude.json: toggle-mcps-all
 alias rri="rag-rat init --yes --no-hooks && rag-rat index --full" # Init rag-rat (no git hooks; lefthook.yml runs rag-rat maintenance instead): rag-rat-init
 alias sri="serena init" # Init serena in current project: serena-init
 alias osd="xdg-open http://localhost:24282/dashboard/" # Open serena dashboard
