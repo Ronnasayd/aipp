@@ -72,11 +72,19 @@ alias mif="uv run --project "$AI_PROJECT_ROOT_DIR" python3 $AI_PROJECT_ROOT_DIR/
 # why: unalias first, an old ccd alias would expand inside `ccd()` on re-source and break parsing
 unalias ccd 2>/dev/null
 # why: unique dir per run (mktemp) lets several sessions run in parallel without wiping each other
+# hazard: everything except .claude.json/.credentials.json is a symlink, so settings/plugins edits in a ccd shell hit $src
 ccd() {
   local src="${CLAUDE_CONFIG_DIR_ORIG:-$CLAUDE_CONFIG_DIR}"
   local dir
   dir=$(mktemp -d /tmp/.claude-XXXXXX) || return 1
-  cp -R "$src/." "$dir" || return 1
+  # why: link everything back to $src so sessions/history stay resumable; only the account files are isolated
+  local p
+  for p in "$src"/*(DN); do
+    case ${p:t} in
+      .claude.json|.credentials.json) cp -p "$p" "$dir/" || return 1 ;;
+      *) ln -s "$p" "$dir/" || return 1 ;;
+    esac
+  done
   export CLAUDE_CONFIG_DIR_ORIG="$src" CLAUDE_CONFIG_DIR="$dir"
   echo "CLAUDE_CONFIG_DIR set to $dir for this shell session"
 }
