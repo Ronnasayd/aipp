@@ -3,6 +3,7 @@ _aim_secret() { grep -E "^$1=" ~/.secrets/claude.env | head -1 | cut -d= -f2- | 
 cfie(){
   code $(git rev-parse --path-format=absolute --git-common-dir)/info/exclude
 }
+alias ica="aipp --claude > /dev/null 2>&1 &&"
 alias aims='docker rm -f ai-memory 2>/dev/null; docker run -d --name ai-memory \
     --restart unless-stopped \
     -p 127.0.0.1:49374:49374 \
@@ -54,11 +55,11 @@ alias rri="rag-rat init --yes --no-hooks && rag-rat index --full" # Init rag-rat
 alias sri="serena init" # Init serena in current project: serena-init
 alias osd="xdg-open http://localhost:24282/dashboard/" # Open serena dashboard
 alias afa="npx agent-flow-app" # Run agent-flow-app via npx: agent-flow-app
-alias aij="bash $AI_PROJECT_ROOT_DIR/scripts/ai-jail.sh" # Run ai-jail sandbox script: ai-jail
+alias aij='ai-jail "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"' # Run ai-jail sandbox: ai-jail
 alias ca="bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh"
 alias cacs="bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh choose"
-alias lca="bash $AI_PROJECT_ROOT_DIR/scripts/ai-jail.sh claude" # Run ai-jail sandbox script with claude
-alias lcay="bash $AI_PROJECT_ROOT_DIR/scripts/ai-jail.sh claude --permission-mode=bypassPermissions" # Run ai-jail sandbox script with claude
+alias lca='ica ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" claude' # Run Claude in ai-jail sandbox
+alias lcay='ica ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" claude --permission-mode=bypassPermissions' # Run Claude in ai-jail sandbox, no permission prompts
 alias omniroute="ASDF_NODEJS_VERSION=24.16.0 npx omniroute"
 alias cchr="claude --chrome" # Run Claude with chrome browser integration enabled: claude-chrome
 alias cpln="claude --disallowedTools=Write,Edit,NotebookEdit" # Run Claude with some tools disabled: claude-no-write-edit
@@ -92,4 +93,4 @@ alias casv='bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh save "${CLAUDE_
 alias tagi="git tag -a v0.1.0 -m 'Release v0.1.0'" # Create initial semantic-version tag to opt-in the post-commit bump hook: tag-init
 alias msks="$AI_PROJECT_ROOT_DIR/scripts/mask-secrets" # Run mask-secrets script: mask-secrets
 alias ras="$AI_PROJECT_ROOT_DIR/scripts/aipp_settings.py reset $AI_PROJECT_ROOT_DIR"
-alias ocxc="aipp --claude > /dev/null 2>&1 && ANTHROPIC_DEFAULT_FABLE_MODEL='ocx-claude-native--gpt-6.2-astra' ANTHROPIC_DEFAULT_OPUS_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_SONNET_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_HAIKU_MODEL='ocx-claude-native--gpt-6-luna' ocx claude" # Run opencodex with claude
+alias ocxc="ica ANTHROPIC_DEFAULT_FABLE_MODEL='ocx-claude-native--gpt-6.2-astra' ANTHROPIC_DEFAULT_OPUS_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_SONNET_MODEL='ocx-claude-native--gpt-6.2-sol' ANTHROPIC_DEFAULT_HAIKU_MODEL='ocx-claude-native--gpt-6-luna' ocx claude" # Run opencodex with claude

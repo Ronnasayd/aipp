@@ -60,6 +60,10 @@ done
 for mod_dir in "$SOURCE/claude/dev-mods/"*/; do
     link_with_backup "${mod_dir%/}" "$DEV_MODS_DIR/$(basename "$mod_dir")"
 done
+# hazard: ai-jail refuses a symlinked global config whose target sits inside the launch project, so copy instead of link; ai-jail requires 0600 file in a 0700 dir.
+mkdir -p "$HOME/.config/ai-jail"
+chmod 700 "$HOME/.config/ai-jail"
+install -m 600 "$SOURCE/ai-jail/config.toml" "$HOME/.config/ai-jail/config.toml"
 ########################################################################################
 mkdir -p "$LOCAL/$DEFAULT_FOLDER"
 LOCAL_SETTINGS="$LOCAL/$DEFAULT_FOLDER/settings.local.json"

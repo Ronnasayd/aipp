@@ -92,7 +92,7 @@ Defined in [`.aipp.alias.zshrc`](.aipp.alias.zshrc) and sourced from your shell 
 | `mia`               | Run `mif`, then `aipp --claude`                                                         |
 | `ats`, `ata`, `atr` | Show skills, agents or instructions of the current project; enabled items are marked ✅ |
 | `lgh`               | Follow the hooks log                                                                    |
-| `aij`               | Run the `ai-jail` sandbox script                                                        |
+| `aij`               | Run the `ai-jail` sandbox (config: `ai-jail/config.toml`)                               |
 | `ras`               | Reset every project in `aipp-settings.json` to the repo defaults (drops your toggles)   |
 
 ## Uninstall

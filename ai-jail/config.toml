@@ -1,0 +1,88 @@
+# why: versioned source for ~/.config/ai-jail/config.toml (upstream ai-jail
+# binary, https://github.com/akitaonrails/ai-jail). scripts/claude.install.sh
+# copies it there with mode 0600; lca/lcay pass --claude-dir from
+# $CLAUDE_CONFIG_DIR because this file only expands "~", not env vars.
+# hazard: upstream refuses a symlinked global config whose target lives inside
+# the launch project, so this file is copied, never linked.
+# Key reference: https://github.com/akitaonrails/ai-jail/blob/master/docs/config.example.toml
+
+ro_maps = [
+  "~/develop/personal/aipp",        # why: hooks/statusline/skills resolve here through ~/.claude symlinks
+  "~/develop/personal/mcp-manager", # why: mcp-manager backends.json and catalog
+  "~/.gitconfig",
+  "~/.config/git",
+  "~/.asdf",                        # why: ASDF_NODEJS_VERSION selects node from here
+  # why: ~/.tool-versions is a symlink into dotfiles and the jail home lacks it; without it asdf shims (uv, uvx) exit 126 and hooks fail
+  "~/.tool-versions",
+  "~/.cargo/bin",     # why: rag-rat, rtk and other cargo-installed CLIs
+  "~/.ssh",           # why: git over SSH and ssh MCP need keys and known_hosts
+]
+
+rw_maps = [
+  "~/.local/bin",
+  "~/.local/state",
+  "~/.cache/claude",  # why: the jail remaps ~/.cache to its own cache dir, so statusline logs (tools.log) never reached the host path its links open
+  "~/.local/share",
+  "~/.serena",
+  "~/.asdf/shims/uv",
+]
+
+env_pass = [
+  "ENABLE_TOOL_SEARCH",
+  "ASDF_NODEJS_VERSION",
+  "NODE_VERSION",
+  "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
+  "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+  "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+  "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
+  "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS",
+  "PROTECT_FILES_MCP_ALLOWLIST",
+  "QUESTION_TOOL_LANG",
+  "MD_LANGUAGE",
+  "CLAUDE_CODE_PLUGIN_DIRS",
+  "CLAUDE_CODE_PROMPT_CACHE_TTL",
+  "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+  "SKILL_MODE_ENFORCE_AUTO",
+  "CAVEMAN_DEFAULT_MODE",
+  "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+  "DISABLE_AUTOUPDATER",
+  "CLAUDE_PROJECT_DIR",
+  "PROTECT_FILES_EXTRA_ALLOWED",
+  "AI_PROJECT_ROOT_DIR",
+  # why: claude/.mcp.json expands these at MCP launch; without them servers start with placeholder values
+  "CONTEXT7_API_KEY",
+  "GITHUB_PAT_TOKEN",
+  "OMNIROUTE_ADMIN_TOKEN",
+  "MCP_MANAGER_BACKEND",
+  "MCP_MANAGER_CATALOG",
+  "MCP_FIGMA_ACCESS_TOKEN",
+  "MCP_GOOGLE_OAUTH_CLIENT_ID",
+  "MCP_GOOGLE_OAUTH_CLIENT_SECRET",
+  "MCP_KEYCLOAK_BASE_URL",
+  "MCP_KEYCLOAK_AUTH_METHOD",
+  "MCP_KEYCLOAK_CLIENT_ID",
+  "MCP_KEYCLOAK_CLIENT_SECRET",
+  "MCP_KEYCLOAK_ADMIN_USERNAME",
+  "MCP_KEYCLOAK_ADMIN_PASSWORD",
+  "MCP_KEYCLOAK_DEFAULT_REALM",
+  "MCP_KEYCLOAK_READ_ONLY",
+  "MCP_POSTGRES_URL",
+  "MCP_MYSQL_URL",
+  "MCP_MONGODB_URL",
+  "MCP_MONGODB_DATABASE",
+  "MCP_SQLITEDB_PATH",
+  "SSH_MCP_HOST",
+  "SSH_MCP_USER",
+  "SSH_MCP_PORT",
+  "SSH_MCP_PASSWORD",
+  "AI_JAIL=1",                      # why: scripts/statusline-command.sh shows the jail indicator from it
+]
+
+# why: the old bash jail never isolated the network; remote MCP servers break
+# under filtered egress. Narrow to allow_hosts once the host list is known.
+network = true
+no_gpu = false
+no_docker = false
+host_shm = true
+no_display = false
+x11 = true

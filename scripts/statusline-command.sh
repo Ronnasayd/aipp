@@ -33,6 +33,7 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_MAX=$'\u22A4'
     ICON_READONLY=$'\U0000F023'
     ICON_AUTONOMOUS=$'\U0000F135'
+    ICON_JAIL=$'\U000F033E'
     ICON_TASK=$'\U0000F0AE'
     ICON_DISABLED=$'\U0001F6C7'
     ICON_FORK=$'\U0000F402'
@@ -42,6 +43,7 @@ else
     ICON_FORK="🍴"
     ICON_READONLY="🔏"
     ICON_AUTONOMOUS="🚀"
+    ICON_JAIL="🔒"
     ICON_PYTHON="🐍" ICON_GO="🐹" ICON_EFFORT="🧠" ICON_TOOLS="⚙" ICON_WRENCH="🔧"
     ICON_EMAIL="📧" ICON_MEMORY="💾" ICON_COST="💰"
     ICON_WEEK="📅" ICON_FOLDER="📁" ICON_BRANCH="🌿" ICON_MODEL="🤖" ICON_CTX="📚"
@@ -262,7 +264,7 @@ if [ -n "$session_id" ] && [ -n "$transcript_path" ]; then
     transcript_link="${SEP}\e]8;;file://${transcript_path}\e\\\\${C_SUBTEXT}${session_id_short}${RESET}\e]8;;\e\\\\"
 fi
 
-# Tool status group: single collapsed indicator for serena/ai-memory/rag-rat/caveman/jail.
+# Tool status group: single collapsed indicator for serena/ai-memory/rag-rat/caveman.
 # Detailed breakdown written to TOOLS_LOG; group link (OSC 8) points there.
 TOOLS_LOG="$HOME/.cache/claude/logs/tools.log"
 serena_dash="http://localhost:24282/dashboard/"
@@ -300,12 +302,6 @@ if [ "$caveman_up" -eq 1 ]; then
     caveman_dot="${C_GREEN}●${RESET}"
 else
     caveman_dot="${C_RED}●${RESET}"
-fi
-
-if [ -n "$AI_JAIL" ]; then
-    jail_up=1; jail_dot="${C_GREEN}●${RESET}"
-else
-    jail_up=0; jail_dot=""
 fi
 
 ponytail_up=0
@@ -353,7 +349,6 @@ fi
     echo "rag-rat    : $([ "$ragrat_up" -eq 1 ] && echo ON || echo OFF)  (config: $CLAUDE_PROJECT_DIR/rag-rat.toml)"
     echo "caveman    : $([ "$caveman_up" -eq 1 ] && echo ON || echo OFF)  (mode: $caveman_mode_detail)"
     echo "ponytail   : $([ "$ponytail_up" -eq 1 ] && echo ON || echo OFF)  (mode: $ponytail_mode_detail)"
-    echo "ai-jail    : $([ "$jail_up" -eq 1 ] && echo ON || echo OFF)"
     echo "rtk        : $([ "$rtk_up" -eq 1 ] && echo ON || echo OFF)  (file: $RTK_FILE)"
     echo "tlc        : $([ "$tlc_up" -eq 1 ] && echo ON || echo OFF)  (config: $TLC_FILE)"
     echo "cbm        : $([ "$cbm_up" -eq 1 ] && echo ON || echo OFF)  (web: $cbm_web)"
@@ -367,8 +362,12 @@ readonly_info=""
 autonomous_info=""
 [ "$AIPP_AUTONOMOUS" = "1" ] && autonomous_info="${SEP}${C_RED}${ICON_AUTONOMOUS} autonomous${RESET}"
 
+# why: AI_JAIL comes from env_pass in ai-jail/config.toml, only set inside the sandbox
+jail_info=""
+[ -n "$AI_JAIL" ] && jail_info="${SEP}${C_GREEN}${ICON_JAIL}${RESET}"
+
 tools_dots=""
-for d in "$serena_dot" "$memory_dot" "$ragrat_dot" "$caveman_dot" "$ponytail_dot" "$jail_dot" "$rtk_dot" "$tlc_dot" "$cbm_dot"; do
+for d in "$serena_dot" "$memory_dot" "$ragrat_dot" "$caveman_dot" "$ponytail_dot" "$rtk_dot" "$tlc_dot" "$cbm_dot"; do
     [ -z "$d" ] && continue
     if [ -z "$tools_dots" ]; then
         tools_dots="$d"
@@ -551,7 +550,7 @@ cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
 echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
-echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
+echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
 echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
