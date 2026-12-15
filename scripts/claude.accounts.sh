@@ -108,7 +108,8 @@ choose_mode() {
         [ -f "$ACCOUNTS_DIR/$selected" ] || die "no saved account for email: $email"
     else
         check_fzf
-        selected="$(find "$ACCOUNTS_DIR" -maxdepth 1 -name '*.json' -exec basename {} \; 2>/dev/null | sort | fzf --prompt="account> ")"
+        # why: trailing slash makes find descend when ACCOUNTS_DIR is a symlink (ccd links it to the original)
+        selected="$(find "$ACCOUNTS_DIR/" -maxdepth 1 -name '*.json' -exec basename {} \; 2>/dev/null | sort | fzf --prompt="account> ")"
         [ -n "$selected" ] || die "no account selected"
     fi
 
