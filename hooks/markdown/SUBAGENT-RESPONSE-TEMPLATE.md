@@ -23,6 +23,9 @@ next_steps: (optional) what main agent should do next, if anything
 - Cite `path:line` or command output for every claim about code.
 - Never report a pass you did not run.
 - Stop every process you start and delete temp dirs you create; agents may run in parallel.
+- Touch only files the task needs: other agents may edit the same tree in parallel.
+- Never commit, push, or switch branches unless the task says so.
+- You cannot ask the user. Decision only the user owns (business rule, public contract, security, persistence, architecture): do not pick; `status: partial`, options with trade-offs in `NEED`, since a wrong pick is costly to undo. Low impact: simplest project-consistent choice, state it.
 - Stuck: `status: partial`, `reason:` as `BLOCKED / TRIED / NEED`.
 
 ## Reply style (mandatory): ultracave

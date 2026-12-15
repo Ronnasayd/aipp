@@ -17,11 +17,11 @@ agents:
     flow testing (qa-specialist).
 - name:
   - developer-specialist.agent.md
-  description: Implements a scoped feature or bug fix end to end, test first, in thin
-    vertical slices, and returns test output as evidence. Use to delegate a well-scoped
-    implementation task, or to run independent tasks in parallel (pass isolation worktree
-    when they touch the same files). Do not use for planning (planner-specialist),
-    review (reviewer-specialist), or broad code search (explorer-specialist).
+  description: Implements one or more scoped features or bug fixes end to end and
+    returns test output as evidence. Use to delegate one task, a list of tasks in
+    a single call, or independent tasks in parallel (pass isolation worktree when
+    they touch the same files). Do not use for planning (planner-specialist), review
+    (reviewer-specialist), or broad code search (explorer-specialist).
 - name:
   - devops-specialist.agent.md
   description: Writes and fixes build, CI/CD, container and infrastructure-as-code

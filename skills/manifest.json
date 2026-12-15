@@ -275,7 +275,7 @@
   },
   "appimage-install": {
     "skill_md": "appimage-install/SKILL.md",
-    "files": ["scripts/install.sh"]
+    "files": ["scripts/install.sh", "scripts/test_install.sh"]
   },
   "author-claude-hook": {
     "skill_md": "author-claude-hook/SKILL.md",

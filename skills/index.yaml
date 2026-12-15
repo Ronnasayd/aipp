@@ -1001,13 +1001,13 @@ skills:
   - agent-creator
   description: Create, rewrite, or modernize subagent definition files (.agent.md)
     in the lean modern form - a routing description that says when and when not to
-    use the agent, minimal tools and model, a short body with the agent's situation,
-    the few invariants the model would not follow on its own, and an output section
-    that defers to the response template the harness injects. Use when the user says
-    "create an agent for X", "make a specialist agent", "add a new agent", "improve
-    this agent", "modernize my agents", "this agent needs too much babysitting", "re-audit
-    agents after a model upgrade", or edits any .agent.md file. Do NOT use for skills
-    (SKILL.md) or hooks.
+    use the agent, minimal tools and model, a short body that says what the agent
+    delivers and its limits, never how to do the work, and an output section that
+    defers to the response template the harness injects. Use when the user says "create
+    an agent for X", "make a specialist agent", "add a new agent", "improve this agent",
+    "modernize my agents", "this agent needs too much babysitting", "re-audit agents
+    after a model upgrade", or edits any .agent.md file. Do NOT use for skills (SKILL.md)
+    or hooks.
 - name:
   - handling-large-files
   description: Strategies for reading, chunking, and processing files that exceed
