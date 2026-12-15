@@ -63,3 +63,12 @@ agents:
     technology choices, when the research would flood the main context. It cannot
     ask the user; open questions come back to the caller. Do not use for implementation
     (developer-specialist) or simple lookups (explorer-specialist).
+- name:
+  - pmo-specialist.agent.md
+  description: Read-only project tracker that reads issue trackers (Jira, GitHub Issues
+    and PRs, Taskmaster) and git history and returns a status report of progress,
+    blockers, risks, dependencies and dates, each item linked to its source. Use for
+    status reports, sprint or milestone health, "what is blocked and by whom", stale
+    or orphan work, and tracker sweeps whose output would flood the main context.
+    Do not use to create or update tickets (main thread), to break a spec into tasks
+    or plan work (planner-specialist), or to review code (reviewer-specialist).
