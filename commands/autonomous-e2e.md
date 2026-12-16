@@ -1,14 +1,14 @@
 ---
 model: opus
 effort: medium
-description: Autonomous end-to-end run - validate a bug/feature/chore request against the repo, open a GitHub issue, build it with sd-lean, and open the PR. No human stops
-argument-hint: "<bug | feature | chore description>"
+description: Autonomous end-to-end run - validate a bug/feature/chore request against the repo, open a GitHub issue, size it with sd-judge, build it on the routed sd-* path, and open the PR. No human stops
+argument-hint: "[--lang <language>] <bug | feature | chore description>"
 disable-model-invocation: true
 ---
 
-Run the whole flow autonomously, from request to Pull Request. The request (verbatim): $ARGUMENTS
+Run the whole flow autonomously, from request to Pull Request. Arguments (verbatim): $ARGUMENTS
 
-If the request is empty, stop and show the usage: `/autonomous-e2e <description>`.
+If the arguments start with `--lang <language>`, that value is `<language>` and the rest is the request; otherwise `<language>` is English and all the arguments are the request. If the request is empty, stop and show the usage: `/autonomous-e2e [--lang <language>] <description>`.
 
 ## Autonomy rules
 
@@ -19,7 +19,8 @@ These rules override AGENTS.md and the human gates of every skill used in this r
 - Never commit or push to `master`, `main`, `develop` or `homolog`. Never force-push. Never bypass hooks (`--no-verify`).
 - If you are blocked (missing credential, unreachable service, or a gate still red after 3 different fix attempts), stop and report with `BLOCKED / TRIED / NEED`. Do not loop.
 - Track each step below with `TaskCreate` and `TaskUpdate`.
-- Write the issue, the plan and the PR description in the language of the request. Write commits, the branch name and the PR title in English, in Conventional Commits format.
+- Write the issue, the spec documents and the PR description in `<language>`. Write commits, the branch name and the PR title in English, in Conventional Commits format.
+- Wherever a skill used in this run stops for a human (approval, offer, question, "Should fix / Nice to have go to the user"), do not stop: take the default, record it under "Assumptions", and continue. Every approval line those skills require is written as `**Approved**: <YYYY-MM-DD> - user: "/autonomous-e2e auto-approved (issue #<n>)"`, the format their validators accept.
 
 ## Steps
 
@@ -40,13 +41,13 @@ These rules override AGENTS.md and the human gates of every skill used in this r
    Delete the temporary file. Keep the issue number `<n>` and its URL.
 
 5. **Create the branch.** Run `git switch -c <prefix>/<n>-<kebab-summary> origin/<base>` as a separate command, because `protect_branches.py` reads the current branch before a chained command runs. The prefix is `feature` for `feat`; every other type keeps its name (`fix`, `chore`, `docs`, `refactor`).
-6. **Build with sd-lean.** `sd-lean` does not allow model invocation, so read `.claude/skills/sd-lean/SKILL.md` (fallback: `~/.claude/skills/sd-lean/SKILL.md`), follow it inline, and resolve its relative references from its directory. The request for its step 0 (`request.md`) is the issue title, body and URL. Apply these overrides:
-   - Step 1 (ADR): decide on your own; do not offer it to the user.
-   - Step 4 (approval): do not stop and do not offer the requirements table. Write `**Approved**: <YYYY-MM-DD> - auto-approved, autonomous mode (issue #<n>)`. On the short path, write the same line in `request.md`.
-   - Step 6 (quality): fix the Must fix and Should fix findings. List the Nice to have findings under "Follow-ups" in the PR.
-   - Step 10 (fix pass): for product-decision or capture findings, choose the default and record it under "Assumptions" in the PR.
-   - Step 11 (report): this command authorizes the push and the PR (step 8 below).
-   - Every commit message references `#<n>`.
-7. **Run the gates.** The repository's test, lint and build commands must pass on the final HEAD, with a clean working tree. If one fails, fix it and commit, up to 3 different attempts; after that, stop with `BLOCKED` and do not open the PR.
-8. **Open the PR.** Read `.claude/commands/create-pr.prompt.md` (fallback: `~/.claude/commands/create-pr.prompt.md`) and follow its steps 5 to 10, with base `<base>` and the language of the request, without `AskUserQuestion`. Add to the PR body: `Closes #<n>`, an "Assumptions" section, a "Follow-ups" section (open ponytail and review findings), and the evidence (test commands with their results, and the verdict from `review.md`). If a PR is already open for the branch, update its body with `gh pr edit`.
-9. **Report.** The final reply is for a human, in the language of the request. It contains: the issue URL, the PR URL, the branch, the commits, the gate commands with their results, the review verdict, the assumptions and the open findings. Put any failed gate or unfixed finding first. Stop every background process you started and delete the temporary files.
+6. **Size with sd-judge.** `sd-judge` does not allow model invocation, so read `.claude/skills/sd-judge/SKILL.md` (fallback: `~/.claude/skills/sd-judge/SKILL.md`), follow it inline, and resolve its relative references from its directory. Its input is the issue title, body and URL. Overrides: never recommend `/sd-grilling` and never stop at its step 4; when ambiguity could change the verdict, take the higher level and record it under "Assumptions". Keep the verdict, its reasons and the kebab-case `<feature>` tag for the PR.
+7. **Build on the routed path.** Each `sd-*` skill does not allow model invocation: read its `SKILL.md` the same way as in step 6 and follow it inline. Every commit message references `#<n>`. Fix the **Must fix** and **Should fix** findings of every quality review; list the **Nice to have** findings under "Follow-ups" in the PR. A step that reports "push waits for the user" is overridden: this command authorizes the push and the PR (step 9).
+   - **SIMPLE**: skip `sd-judge` step 5's question and implement inline as that step says, then commit.
+   - **MEDIUM, no floor**: `sd-lean`. Its step 0 request is the issue. Step 1 (ADR): decide on your own. Step 4 (approval): no requirements table, write the approval line in `plan.md` (short path: in `request.md`). Step 10 (fix pass): product-decision or capture findings take the default.
+   - **MEDIUM, floor hit**: `sd-lean-planning`, then `sd-lean-execute` for the same `<feature>`. Step 4 of `sd-lean-planning`: no requirements table, write the approval line. Its step 5 stop ("no Build") is overridden: continue with `sd-lean-execute`.
+   - **COMPLEX**: `sd-planning`, then `sd-execute` for the same `<feature>`. Gray areas in `tlc-spec-driven` become entries in the spec's assumptions, not questions; write the approval line in both `spec.md` and `tasks.md`. Step 2: skip the requirements table. Step 3: `sd-review-spec` findings take the recommended fix. Step 4: register with `sd-insert-taskmaster`, because `sd-execute` step 1 requires the taskmaster tag. Step 5 (ADR): decide on your own. Sub-agent batching offer: decide on your own.
+   - The scope grows past the verdict while you build (`sd-judge` step 5): re-judge, switch to the higher path, and record it under "Assumptions".
+8. **Run the gates.** The repository's test, lint and build commands must pass on the final HEAD, with a clean working tree. If one fails, fix it and commit, up to 3 different attempts; after that, stop with `BLOCKED` and do not open the PR.
+9. **Open the PR.** Read `.claude/commands/create-pr.prompt.md` (fallback: `~/.claude/commands/create-pr.prompt.md`) and follow its steps 5 to 10, with base `<base>` and language `<language>`, without `AskUserQuestion`. Add to the PR body: `Closes #<n>`, the `sd-judge` verdict with its reasons and the path taken, an "Assumptions" section, a "Follow-ups" section (open ponytail and review findings), and the evidence (test commands with their results, and the review verdict: `review.md` for `sd-lean`, the last line of `validate_verification.py` for the gated paths). If a PR is already open for the branch, update its body with `gh pr edit`.
+10. **Report.** The final reply is for a human, in the language of the request. It contains: the issue URL, the PR URL, the branch, the `sd-judge` verdict and path, the commits, the gate commands with their results, the review verdict, the assumptions and the open findings. Put any failed gate or unfixed finding first. Stop every background process you started and delete the temporary files.
