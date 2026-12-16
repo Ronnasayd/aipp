@@ -228,8 +228,8 @@ async function listRepoChanges(
  * edited, plus the session repo's changed and untracked files, against git
  * HEAD. Untracked or out-of-repo files count against /dev/null.
  * @param $ - The engine interface, used to read state and run git.
- * @returns One entry per file with changes, labeled relative to the session
- *          repo root (absolute outside it).
+ * @returns One entry per file with changes, labeled with its parent dir and
+ *          name (`…/dir/name`); shorter paths stay as they are.
  */
 async function buildSessionDiff($: EngineInterface): Promise<FileDiff[]> {
   // why: Bash edits never reach editedFiles; the repo's own change list
@@ -248,10 +248,12 @@ async function buildSessionDiff($: EngineInterface): Promise<FileDiff[]> {
         : file.slice(0, file.lastIndexOf("/")) || "/";
       const git = (args: string[]) =>
         $.process.run(["git", ...args], { cwd }).catch(() => undefined);
-      const label =
+      const full =
         repo.root && file.startsWith(`${repo.root}/`)
           ? file.slice(repo.root.length + 1)
           : file;
+      // why: deep paths overflow the dock; parent dir + name is usually enough.
+      const label = full.replace(/^.+\/([^/]+\/[^/]+)$/, "…/$1");
       const base = {
         file,
         cwd,
@@ -638,7 +640,7 @@ export const register: Register = (on) => {
                 <Box key={`diff-${diff.file}`} flexDirection="row" gap={1}>
                   {diff.isGone ? (
                     <Text color="redBright" bold>
-                      {`${diff.file} --- Removed`}
+                      {`${diff.label} --- Removed`}
                     </Text>
                   ) : (
                     [
