@@ -74,21 +74,6 @@ def test_dumps_input_to_hook_logs_dir(tmp_path):
     assert not (tmp_path / "config" / "logs").exists()
 
 
-def test_subagent_statusline_dumps_input_to_hook_logs_dir(tmp_path):
-    """The subagent statusline payload lands in $HOME/.cache/claude/logs too.
-
-    Args:
-        tmp_path (Path): Directory used as cwd and as the fake HOME parent.
-    """
-    script = SCRIPT.parent / "subagent-statusline.sh"
-    run_statusline(tmp_path, {}, extra={"tasks": []}, script=script)
-    logs = tmp_path / "home" / ".cache" / "claude" / "logs"
-    assert (
-        json.loads((logs / "subagent_claude_statusline.json").read_text())["tasks"]
-        == []
-    )
-
-
 def test_shows_only_total_for_current_project(tmp_path):
     projects = {"/proj/a": {"disabledMcpServers": ["aipp:sqlite", "claude.ai Gmail"]}}
     output = run_statusline(tmp_path, projects)

@@ -1,0 +1,5 @@
+{
+  "name": "subagent-row",
+  "version": "0.1.0",
+  "description": "Draws each subagent row in the agent panel: status, model, effort, context bar, tokens, elapsed"
+}
