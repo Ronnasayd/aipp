@@ -41,7 +41,7 @@ const EFFORT: Record<string, ThemeKey> = {
 };
 
 export function fmtK(n: number): string {
-  return n > 1000 ? `${Math.floor(n / 1000)}k` : `${n}`;
+  return n >= 1000 ? `${Math.floor(n / 1000)}k` : `${n}`;
 }
 
 export function fmtElapsed(seconds: number): string {
@@ -147,6 +147,8 @@ function animate(
       Object.assign(cur, { frames, state, frame: 0 });
     return;
   }
+  // why: a one-frame state has nothing to advance; arming would churn a timer per render
+  if (frames[state].length < 2) return;
   const anim: Anim = { frames, state, frame: 0 };
   anims.set(requestId, anim);
   const timer = $.clock.every(Math.round(1000 / AVATAR_FPS), async () => {

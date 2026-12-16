@@ -1,5 +1,6 @@
-import { expect, test } from "claude-code/testing";
-import { AVATARS } from "../hooks/avatars";
+import { expect, mock, test } from "claude-code/testing";
+import { AVATARS, AVATAR_FPS } from "../hooks/avatars";
+import { fmtK } from "../hooks/register";
 
 const base = {
   id: "a1",
@@ -99,4 +100,55 @@ test("terminal row leads with the avatar of the agent's type and state", async (
   expect(await images($, "desktop", "running")).toHaveLength(0);
   const [other] = await images($, "terminal", "running", "Explore");
   expect(other?.props?.source?.png).toBe(AVATARS.default!.working[0]);
+});
+
+test("fmtK switches to k at exactly 1000", () => {
+  expect(fmtK(999)).toBe("999");
+  expect(fmtK(1000)).toBe("1k");
+});
+
+async function animated($: any, on: any) {
+  const clock = mock.clock(on);
+  const blits: string[] = [];
+  const row = { isMounted: true };
+  // why: the kit has no surface beneath blit; answer as the engine does, denying once the row is gone
+  on("ui.blit", (_: any, e: any) => {
+    blits.push(e.source.png);
+    return { value: row.isMounted ? {} : { deny: "gone" } } as never;
+  });
+  const ui = await $.ui.mount({
+    plugin: "subagent-row",
+    surface: "terminal",
+    component: "AgentRow",
+    requestId: "anim",
+    props: { ...base, status: "running", type: "explorer-specialist" }
+  });
+  return { clock, blits, row, ui, tick: 1000 / AVATAR_FPS };
+}
+
+test("running avatar advances frames until the row unmounts", async ($, on) => {
+  const { clock, blits, row, ui, tick } = await animated($, on);
+  await clock.advance(tick * 2);
+  const frames = AVATARS["explorer-specialist"]!.working;
+  expect(blits).toEqual([frames[1], frames[2 % frames.length]]);
+  await ui.unmount();
+  row.isMounted = false;
+  await clock.advance(tick);
+  const after = blits.length;
+  await clock.advance(tick * 8);
+  expect(blits.length).toBe(after);
+});
+
+test("completed row stops blitting its one-frame avatar", async ($, on) => {
+  const { clock, blits, ui, tick } = await animated($, on);
+  await clock.advance(tick);
+  expect(blits).toHaveLength(1);
+  await ui.redraw({
+    ...base,
+    status: "completed",
+    type: "explorer-specialist"
+  });
+  await clock.advance(tick * 8);
+  expect(blits).toHaveLength(1);
+  await ui.unmount();
 });

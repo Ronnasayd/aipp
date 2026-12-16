@@ -1,5 +1,5 @@
 // why: the mod has no DOM or rasterizer, so the open-bot-avatar SVGs are turned into PNGs once, offline, and embedded
-// Usage: (cd /tmp/oba && npm i open-bot-avatar@0.5.2) && NODE_PATH=/tmp/oba/node_modules node scripts/gen-avatars.mjs
+// Usage (needs ImageMagick 7 `magick` on PATH): (cd /tmp/oba && npm i open-bot-avatar@0.5.2) && NODE_PATH=/tmp/oba/node_modules node scripts/gen-avatars.mjs
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
