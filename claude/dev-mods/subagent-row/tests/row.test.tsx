@@ -1,4 +1,5 @@
 import { expect, test } from "claude-code/testing";
+import { AVATARS } from "../hooks/avatars";
 
 const base = {
   id: "a1",
@@ -67,3 +68,35 @@ for (const surface of ["terminal", "desktop"] as const) {
     expect(row.find((t) => t.text.includes("95%"))?.color).toBe("error");
   });
 }
+
+async function images(
+  $: any,
+  surface: "terminal" | "desktop",
+  status: string,
+  type = "explorer-specialist"
+) {
+  const ui = await $.ui.mount({
+    plugin: "subagent-row",
+    surface,
+    component: "AgentRow",
+    requestId: "a1",
+    props: { ...base, status, type }
+  });
+  const found = await ui.findAll({ type: "Image" });
+  await ui.unmount();
+  return found;
+}
+
+test("terminal row leads with the avatar of the agent's type and state", async ($) => {
+  const [running] = await images($, "terminal", "running");
+  expect(running?.props?.source?.png).toBe(
+    AVATARS["explorer-specialist"]!.working[0]
+  );
+  const [failed] = await images($, "terminal", "failed");
+  expect(failed?.props?.source?.png).toBe(
+    AVATARS["explorer-specialist"]!.blocked[0]
+  );
+  expect(await images($, "desktop", "running")).toHaveLength(0);
+  const [other] = await images($, "terminal", "running", "Explore");
+  expect(other?.props?.source?.png).toBe(AVATARS.default!.working[0]);
+});
