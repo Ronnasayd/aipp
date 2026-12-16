@@ -252,7 +252,7 @@ async function buildSessionDiff($: EngineInterface): Promise<FileDiff[]> {
         repo.root && file.startsWith(`${repo.root}/`)
           ? file.slice(repo.root.length + 1)
           : file;
-      // why: deep paths overflow the dock; parent dir + name is enough to tell files apart.
+      // why: deep paths overflow the dock; parent dir + name is usually enough.
       const label = full.replace(/^.+\/([^/]+\/[^/]+)$/, "…/$1");
       const base = {
         file,

@@ -75,10 +75,13 @@
   and untracked unignored files (`git ls-files --others --exclude-standard`),
   so Bash edits show too. Deduped, capped at 50 files (`MAX_DIFF_FILES`).
 - No diff text in the pane: each file is one row, a `↗ <path>` Button
-  (key `vscode-<path>` with the full path; label shows only the parent dir
-  and name, `…/dir/name`, for deeper paths) plus `git diff --numstat`
-  counts: `+N` green, `−M` red, zero sides omitted. Untracked = `(novo)`, tracked but gone = `(removido)`,
-  numstat `-` = `(binário)`. Files with no changes are hidden.
+  (key `vscode-<path>` with the full path) plus `git diff --numstat` counts:
+  `+N` green, `−M` red, zero sides omitted. Untracked = `(novo)`, tracked
+  but gone = `(removido)`, numstat `-` = `(binário)`. Files with no
+  changes are hidden.
+- The label is the path relative to the session repo root (absolute outside
+  it), cut to parent dir + name (`…/dir/name`) when it has more than two
+  segments. Same-named files in sibling dirs share a label.
 - Untracked or out-of-repo files count against `/dev/null` (`--no-index`).
   An untracked file that no longer exists shows a red `<path> --- Removed`
   line with no Button (git has no old content).
