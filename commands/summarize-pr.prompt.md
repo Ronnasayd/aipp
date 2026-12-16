@@ -76,7 +76,26 @@ Estimate the share of each group from the `--stat` line counts.
 
 1. **Scale header:** PR, source and target branch, number of commits, files and lines.
 2. **Intent:** what the change aims to do and why, in one or two sentences.
-3. **Flow before → after:** short Mermaid diagram of the main path, only when the change alters a runtime flow. Skip it for docs, config or dependency-only changes.
+3. **Flow before → after:** only when the change alters a runtime flow. Skip it for docs, config or dependency-only changes. Always use this exact format:
+
+   ```mermaid
+   flowchart LR
+     subgraph Antes
+       a1[Request] --> a2[Handler] --> a3[Cache]:::del --> a4[DB]
+     end
+     subgraph Depois
+       b1[Request] --> b2[Auth]:::new --> b3[Handler]:::chg --> b4[DB]
+     end
+     classDef new fill:#2e7d32,color:#fff
+     classDef chg fill:#f9a825,color:#000
+     classDef del stroke-dasharray:5,stroke:#c62828
+   ```
+
+   - Two subgraphs, labelled in the user's language (e.g. `Antes` / `Depois`), always `flowchart LR`.
+   - Same node names on both sides for the same component; at most 6 nodes per side, short labels.
+   - Mark only with these three classes: `new` (added), `chg` (changed), `del` (removed, shown only in the before side). Unmarked = unchanged.
+   - Right below the diagram, one legend line: green = new, yellow = changed, dashed red = removed.
+
 4. **What changed and why:** table with area, change and reason.
 5. **Risks:** alert with what can break, what requires action at deploy and the accepted limits.
 6. **Verification:** CI status from `gh pr checks`, plus test numbers quoted from the description.
