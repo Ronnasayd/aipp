@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Statusline palette, sourced by statusline-command.sh and subagent-statusline.sh.
+# Statusline palette, sourced by statusline-command.sh.
 # Catppuccin Frappe by default; when Claude uses a custom theme
 # ("theme": "custom:<name>" in settings.json), each role is overridden by the
 # matching key in themes/<name>.json. Built-in themes have no file to read, so
@@ -16,6 +16,8 @@ C_MAUVE="\033[38;2;202;158;230m"
 C_LAVENDER="\033[38;2;186;187;241m"
 C_SUBTEXT="\033[38;2;165;173;206m"
 RESET="\033[0m"
+# why: palette is consumed by the sourcing script; export marks the use for shellcheck
+export C_RED C_YELLOW C_GREEN C_TEAL C_BLUE C_MAUVE C_LAVENDER C_SUBTEXT RESET
 
 _cfg_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 # why: current Claude Code stores theme in settings.json; older ones in .claude.json
