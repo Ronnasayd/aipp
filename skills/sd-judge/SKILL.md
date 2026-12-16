@@ -1,13 +1,13 @@
 ---
 name: sd-judge
-description: Judge the complexity of a problem definition or a finished grilling session and route it to SIMPLE (implement now), MEDIUM (/sd-lean-planning) or COMPLEX (/sd-planning). Use when user says 'judge this problem', 'is this simple or does it need a spec', 'how complex is this', 'should I spec this', 'sd-judge', 'julgue a complexidade', or 'precisa de spec?'.
+description: Judge the complexity of a problem definition or a finished grilling session and route it to SIMPLE (implement now), MEDIUM (/sd-lean or /sd-lean-planning) or COMPLEX (/sd-planning). Use when user says 'judge this problem', 'is this simple or does it need a spec', 'how complex is this', 'should I spec this', 'sd-judge', 'julgue a complexidade', or 'precisa de spec?'.
 argument-hint: "[problem definition] — empty: judge the problem settled in this conversation (e.g. after /sd-grilling)"
 model: opus
 effort: medium
 disable-model-invocation: true
 metadata:
   author: Ronnasayd Machado - github.com/Ronnasayd
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # sd-judge
@@ -20,11 +20,15 @@ Runs inline (needs conversation; grilling output = input). Track steps with `Tas
 2. **Ground in code.** Codebase = truth. Locate files/modules/callers the change reaches (rag-rat `impact_surface`/`find_callers`, grep). Count files, components, new dependencies. Never guess counts; cite `path:line`.
 3. **Classify.** Criteria = `tlc-spec-driven` Auto-Sizing table + implicit-requirement dimensions ([SKILL.md](../tech-leads-club/tlc-spec-driven/SKILL.md) "Auto-Sizing"). Read there, never copy here.
 
-   | tlc scope      | Verdict | Next                                               |
-   | -------------- | ------- | -------------------------------------------------- |
-   | Small          | SIMPLE  | implement now (step 5)                             |
-   | Medium         | MEDIUM  | `/sd-lean-planning <feature>` → `/sd-lean-execute` |
-   | Large, Complex | COMPLEX | `/sd-planning <feature>` → `/sd-execute`           |
+   | tlc scope      | Verdict | Next                                     |
+   | -------------- | ------- | ---------------------------------------- |
+   | Small          | SIMPLE  | implement now (step 5)                   |
+   | Medium         | MEDIUM  | path below                               |
+   | Large, Complex | COMPLEX | `/sd-planning <feature>` → `/sd-execute` |
+
+   MEDIUM path:
+   - No floor hit → `/sd-lean <feature>`: plan → build → one review, one stop (plan approval), no checks.
+   - Floor hit (implicit requirement or one-way door) → `/sd-lean-planning <feature>` → `/sd-lean-execute`: proof-backed checks, Verifier, `validate_verification.py` gate.
 
    Floors (raise, never lower):
    - Any implicit-requirement dimension (persistence/state, external calls, auth, payments, concurrency, state transitions) → ≥ MEDIUM.
