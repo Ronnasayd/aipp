@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
 
@@ -195,3 +196,111 @@ def test_test_changed_session_runs_files_since_base(
 
     assert test_changed.main() == 0
     assert repo.calls("jest") == [[*test_changed._RUNNERS["jest"].split(), "a.ts"]]
+
+
+def _run_with(
+    payload: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> tuple[int, str]:
+    """Run turn_base_sha.main() with `payload`; return (exit code, stdout).
+
+    Args:
+        payload: UserPromptSubmit payload.
+        monkeypatch: pytest monkeypatch.
+        capsys: pytest capture fixture.
+
+    Returns:
+        tuple[int, str]: Exit code and stdout.
+    """
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    with pytest.raises(SystemExit) as exc:
+        turn_base_sha.main()
+    return int(exc.value.code or 0), capsys.readouterr().out
+
+
+SELF_STAT = "1 (py) S " + " ".join(["0"] * 18) + " 1234567 0 0\n"
+
+
+def _stat_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
+) -> None:
+    """Point turn_base_sha at a fake /proc/self/stat; None makes it unreadable.
+
+    Args:
+        tmp_path: pytest temp dir.
+        monkeypatch: pytest monkeypatch.
+        text: File content, or None for a missing file.
+    """
+    path = tmp_path / "stat"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(turn_base_sha, "SELF_STAT_PATH", str(path))
+    monkeypatch.setattr(utils.os, "sysconf", lambda _name: 100)
+
+
+def test_writes_turn_start_starttime(
+    repo: FakeRepo,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    marker = utils.turn_start_marker(str(repo.root), SID)
+    marker.write_text("100.00", encoding="utf-8")
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
+    payload = {"session_id": SID, "cwd": str(repo.root)}
+
+    code, out = _run_with(payload, monkeypatch, capsys)
+
+    assert marker.read_text(encoding="utf-8") == "12345.67"
+    assert out == json.dumps(payload)
+    assert code == 0
+
+
+def test_no_stop_loop_count_write(
+    repo: FakeRepo,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
+
+    _run_with({"session_id": SID, "cwd": str(repo.root)}, monkeypatch, capsys)
+
+    assert not (Path(tempfile.gettempdir()) / "stop-loop-count").exists()
+
+
+def test_unreadable_stat_removes_old_marker(
+    repo: FakeRepo,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    marker = utils.turn_start_marker(str(repo.root), SID)
+    marker.write_text("100.00", encoding="utf-8")
+    _stat_file(tmp_path, monkeypatch, None)
+    payload = {"session_id": SID, "cwd": str(repo.root)}
+
+    code, out = _run_with(payload, monkeypatch, capsys)
+
+    assert not marker.exists()
+    assert out == json.dumps(payload)
+    assert code == 0
+
+
+def test_empty_session_id_writes_no_marker(
+    repo: FakeRepo,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
+    payload = {"session_id": "", "cwd": str(repo.root)}
+
+    code, out = _run_with(payload, monkeypatch, capsys)
+
+    namespace = Path(tempfile.gettempdir()) / "turn-start"
+    written = [p for p in namespace.rglob("*") if p.is_file()]
+    assert not written
+    assert out == json.dumps(payload)
+    assert code == 0
