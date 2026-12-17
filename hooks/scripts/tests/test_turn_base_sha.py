@@ -219,23 +219,27 @@ def _run_with(
     return int(exc.value.code or 0), capsys.readouterr().out
 
 
-def _uptime_file(
+SELF_STAT = "1 (py) S " + " ".join(["0"] * 18) + " 1234567 0 0\n"
+
+
+def _stat_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None
 ) -> None:
-    """Point turn_base_sha at a fake /proc/uptime; None makes it unreadable.
+    """Point turn_base_sha at a fake /proc/self/stat; None makes it unreadable.
 
     Args:
         tmp_path: pytest temp dir.
         monkeypatch: pytest monkeypatch.
         text: File content, or None for a missing file.
     """
-    path = tmp_path / "uptime"
+    path = tmp_path / "stat"
     if text is not None:
         path.write_text(text, encoding="utf-8")
-    monkeypatch.setattr(turn_base_sha, "UPTIME_PATH", str(path))
+    monkeypatch.setattr(turn_base_sha, "SELF_STAT_PATH", str(path))
+    monkeypatch.setattr(utils.os, "sysconf", lambda _name: 100)
 
 
-def test_writes_turn_start_uptime(
+def test_writes_turn_start_starttime(
     repo: FakeRepo,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -243,7 +247,7 @@ def test_writes_turn_start_uptime(
 ) -> None:
     marker = utils.turn_start_marker(str(repo.root), SID)
     marker.write_text("100.00", encoding="utf-8")
-    _uptime_file(tmp_path, monkeypatch, "12345.67 99999.99\n")
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
     payload = {"session_id": SID, "cwd": str(repo.root)}
 
     code, out = _run_with(payload, monkeypatch, capsys)
@@ -259,14 +263,14 @@ def test_no_stop_loop_count_write(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _uptime_file(tmp_path, monkeypatch, "12345.67 99999.99\n")
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
 
     _run_with({"session_id": SID, "cwd": str(repo.root)}, monkeypatch, capsys)
 
     assert not (Path(tempfile.gettempdir()) / "stop-loop-count").exists()
 
 
-def test_unreadable_uptime_removes_old_marker(
+def test_unreadable_stat_removes_old_marker(
     repo: FakeRepo,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -274,7 +278,7 @@ def test_unreadable_uptime_removes_old_marker(
 ) -> None:
     marker = utils.turn_start_marker(str(repo.root), SID)
     marker.write_text("100.00", encoding="utf-8")
-    _uptime_file(tmp_path, monkeypatch, None)
+    _stat_file(tmp_path, monkeypatch, None)
     payload = {"session_id": SID, "cwd": str(repo.root)}
 
     code, out = _run_with(payload, monkeypatch, capsys)
@@ -290,7 +294,7 @@ def test_empty_session_id_writes_no_marker(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _uptime_file(tmp_path, monkeypatch, "12345.67 99999.99\n")
+    _stat_file(tmp_path, monkeypatch, SELF_STAT)
     payload = {"session_id": "", "cwd": str(repo.root)}
 
     code, out = _run_with(payload, monkeypatch, capsys)

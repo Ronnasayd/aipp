@@ -7,9 +7,9 @@ lint gate can diff against a fixed point even if the agent commits mid-turn
 Skipped when the tlc harness already records it for this session; read it
 back with utils.get_turn_base_sha.
 
-Also writes the turn-start marker (utils.turn_start_marker): the first field of
-/proc/uptime when the prompt arrives, read by stop_server_gate.py to tell
-listeners started this turn from older ones.
+Also writes the turn-start marker (utils.turn_start_marker): this hook
+process's own starttime from /proc/self/stat, read by stop_server_gate.py to
+tell listeners started this turn from older ones.
 """
 
 import json
@@ -21,6 +21,7 @@ from utils import (
     get_by_key,
     get_hooks_logger,
     get_session_id_short,
+    parse_starttime,
     project_dir,
     run_command_cwd,
     tlc_session_path,
@@ -30,7 +31,7 @@ from utils import (
 
 LOG = get_hooks_logger("TurnBaseSha")
 
-UPTIME_PATH = "/proc/uptime"
+SELF_STAT_PATH = "/proc/self/stat"
 
 
 def _pin_head(project_root: str, session_id: str) -> None:
@@ -48,17 +49,16 @@ def _pin_head(project_root: str, session_id: str) -> None:
 
 
 def _mark_turn_start(project_root: str, session_id: str) -> None:
-    """Replace this session's turn-start marker with the current uptime."""
+    """Replace this session's turn-start marker with this process's starttime."""
     marker = turn_start_marker(project_root, session_id)
     # hazard: a stale marker would make earlier turns' servers look new
     marker.unlink(missing_ok=True)
     try:
-        with open(UPTIME_PATH, encoding="utf-8") as f:
-            uptime = f.read().split()[0]
-    except (OSError, IndexError) as exc:
-        LOG.debug("Cannot read %s, no turn-start marker: %s", UPTIME_PATH, exc)
+        start = parse_starttime(Path(SELF_STAT_PATH).read_text(encoding="utf-8"))
+    except (OSError, ValueError, IndexError) as exc:
+        LOG.debug("Cannot read %s, no turn-start marker: %s", SELF_STAT_PATH, exc)
         return
-    marker.write_text(uptime, encoding="utf-8")
+    marker.write_text(f"{start}", encoding="utf-8")
 
 
 def main() -> None:

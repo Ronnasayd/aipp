@@ -10,7 +10,6 @@ passes silently.
 """
 
 import json
-import os
 from pathlib import Path
 import sys
 
@@ -19,28 +18,13 @@ from utils import (
     get_by_key,
     get_hooks_logger,
     listen_inodes_by_pid,
+    parse_starttime,
     project_dir,
     project_listeners,
     turn_start_marker,
 )
 
 LOG = get_hooks_logger("StopServerGate")
-
-# invariant: index 19 of the fields after "<pid> (<comm>) " is field 22, starttime.
-STARTTIME_INDEX = 19
-
-
-def parse_starttime(stat: str) -> float:
-    """Start time in seconds since boot from a /proc/<pid>/stat line.
-
-    Args:
-        stat: Full content of /proc/<pid>/stat.
-
-    Returns:
-        float: Field 22 (starttime) divided by SC_CLK_TCK.
-    """
-    ticks = int(stat[stat.rindex(")") + 2 :].split()[STARTTIME_INDEX])
-    return ticks / os.sysconf("SC_CLK_TCK")
 
 
 def _pid_start(pid: str) -> float:

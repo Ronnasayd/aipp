@@ -1098,8 +1098,30 @@ def get_turn_base_sha(project_root: str, session_id: str) -> str | None:
         return None
 
 
+# invariant: index 19 of the fields after "<pid> (<comm>) " is field 22, starttime.
+STARTTIME_INDEX = 19
+
+
+def parse_starttime(stat: str) -> float:
+    """Start time in seconds since boot from a /proc/<pid>/stat line.
+
+    Args:
+        stat: Full content of /proc/<pid>/stat.
+
+    Returns:
+        float: Field 22 (starttime) divided by SC_CLK_TCK.
+    """
+    ticks = int(stat[stat.rindex(")") + 2 :].split()[STARTTIME_INDEX])
+    return ticks / os.sysconf("SC_CLK_TCK")
+
+
 def turn_start_marker(project_root: str, session_id: str) -> Path:
-    """Per-session file holding /proc/uptime at the turn's start (turn_base_sha.py)."""
+    """Per-session file holding the turn's start time (turn_base_sha.py).
+
+    The value is the starttime of the UserPromptSubmit hook process, read the
+    same way as listener start times (parse_starttime), so both sides use one
+    kernel clock even where LXCFS virtualizes /proc/uptime.
+    """
     return (
         tmp_project_dir(project_root, "turn-start")
         / f"{get_session_id_short(session_id)}.txt"

@@ -50,16 +50,15 @@ def root(tmp_path: Path) -> Path:
     return path
 
 
-def _uptime() -> float:
-    with open("/proc/uptime", encoding="utf-8") as f:
-        return float(f.read().split()[0])
+def _self_start() -> float:
+    return utils.parse_starttime(Path("/proc/self/stat").read_text(encoding="utf-8"))
 
 
 def _arm(project: Path | str, value: str | None = None) -> Path:
-    """Write the turn-start marker for SID; real uptime when no value is given."""
+    """Write the turn-start marker for SID; this process's starttime by default."""
     marker = utils.turn_start_marker(str(project), SID)
     marker.write_text(
-        value if value is not None else f"{_uptime():.2f}", encoding="utf-8"
+        value if value is not None else f"{_self_start()}", encoding="utf-8"
     )
     return marker
 
@@ -299,21 +298,20 @@ def test_inode_shared_with_old_pid(
 
 def test_starttime_parses_after_last_paren(monkeypatch: pytest.MonkeyPatch) -> None:
     """Field 22 is index 19 after the last ')' + 2, even with parens in comm."""
-    monkeypatch.setattr(stop_server_gate.os, "sysconf", lambda _name: 100)
+    monkeypatch.setattr(utils.os, "sysconf", lambda _name: 100)
     stat = "123 (a) b (c) S " + " ".join(str(n) for n in range(1, 19)) + " 4200 7 8 9"
-    assert stop_server_gate.parse_starttime(stat) == 42.0
+    assert utils.parse_starttime(stat) == 42.0
 
 
-def test_starttime_matches_uptime_clock() -> None:
-    """A real process spawned between two uptime reads starts between them, ±0.02 s."""
-    before = _uptime()
+def test_child_starts_at_or_after_parent_marker() -> None:
+    """Marker and listener start share one clock: a child never predates its parent."""
+    marker = _self_start()
     with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"]) as proc:
         try:
             start = stop_server_gate._pid_start(str(proc.pid))  # pylint: disable=protected-access
-            after = _uptime()
         finally:
             proc.kill()
-    assert before - 0.02 <= start <= after + 0.02
+    assert start >= marker
 
 
 @pytest.mark.parametrize(
