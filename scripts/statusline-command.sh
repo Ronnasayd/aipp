@@ -57,7 +57,8 @@ mkdir -p "$HOME/.cache/claude/logs"
 echo "$input" > "$HOME/.cache/claude/logs/claude_statusline.json"
 
 # Extract basic information
-current_dir=$(echo "$input" | jq -r '.workspace.current_dir')
+# why: cwd drifts into subdirs during a session; the project root is the stable folder to show and link
+current_dir="${CLAUDE_PROJECT_DIR:-$(echo "$input" | jq -r '.workspace.current_dir')}"
 folder=$(basename "$current_dir")
 # OSC 8 hyperlink: clicking the folder segment opens it in VS Code (terminal must support OSC 8)
 vscode_open=$(printf '\e]8;;vscode://file%s\a' "${current_dir// /%20}")
