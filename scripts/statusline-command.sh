@@ -144,7 +144,16 @@ fi
 # Git branch + p10k-style working tree status
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 git_info=""
+branch_open=""
+branch_close=""
 if [ -n "$branch" ]; then
+    # why: OSC 8 link to the branch page on the origin host; ssh remotes are rewritten to https
+    remote_web=$(git remote get-url origin 2>/dev/null | sed -E 's#^git@([^:]+):#https://\1/#; s#^ssh://([^@]+@)?([^/:]+)(:[0-9]+)?/#https://\2/#; s#^(https?://)[^@/]+@#\1#; s#\.git$##')
+    # hazard: remote URL lands inside an escape sequence; reject anything with spaces or control chars
+    if [ "$branch" != "HEAD" ] && [[ "$remote_web" =~ ^https?://[^[:space:][:cntrl:]]+$ ]]; then
+        branch_open="\e]8;;${remote_web}/tree/${branch}\e\\\\"
+        branch_close="\e]8;;\e\\\\"
+    fi
     if [ "${#branch}" -gt 20 ]; then
         branch="${branch:0:19}…"
     fi
@@ -550,7 +559,7 @@ cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
 echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
-echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_color}${ICON_BRANCH} $branch${RESET}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
+echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_open}${branch_color}${ICON_BRANCH} $branch${RESET}${branch_close}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
 echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
