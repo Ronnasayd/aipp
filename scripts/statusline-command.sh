@@ -41,9 +41,8 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_STYLE=$'\U0000F1FC'
     ICON_DIRS=$'\U0000F07C'
     ICON_DIFF=$'\U0000F440'
-    ICON_WARN=$'\U0000F071'
 else
-    ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂" ICON_DIFF="±" ICON_WARN="⚠"
+    ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂" ICON_DIFF="±"
     ICON_TASK="📋"
     ICON_DISABLED="🛇"
     ICON_FORK="🍴"
@@ -71,7 +70,7 @@ curl -s --max-time 1 -o /dev/null "$cbm_web" & cbm_pid=$!
 
 # why: one jq pass instead of one process per field; read assigns plain values, so payload text is never executed
 # invariant: \x1f is not whitespace, so empty fields keep their slot; newlines and \x1f inside values are blanked
-IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out exceeds_200k cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost lines_added lines_removed five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
+IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost lines_added lines_removed five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
     (.workspace.project_dir // .workspace.current_dir // ""),
     (.cwd // .workspace.current_dir // ""),
     (.workspace.added_dirs // [] | length),
@@ -93,7 +92,6 @@ IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo
     (.context_window.current_usage.cache_read_input_tokens // 0),
     (.context_window.current_usage.cache_creation_input_tokens // 0),
     (.context_window.current_usage.output_tokens // 0),
-    (.exceeds_200k_tokens // false),
     (.prompt_cache.warm // false),
     (.prompt_cache.expires_at // ""),
     (.prompt_cache.ttl // ""),
@@ -474,10 +472,6 @@ mode_info=""
 [ "$output_style" != "default" ] && mode_info="${mode_info}${SEP}${C_MAUVE}${ICON_STYLE} ${output_style}${RESET}"
 [ "$added_dirs" -gt 0 ] && mode_info="${mode_info}${SEP}${ICON_DIRS} +${added_dirs} dirs"
 
-long_ctx_info=""
-# why: past 200k input tokens the request is billed at the long-context rate
-[ "$exceeds_200k" = "true" ] && long_ctx_info="${SEP}${C_RED}${ICON_WARN} >200k${RESET}"
-
 # Session cost
 cost_info=""
 if [ -n "$cost" ]; then
@@ -632,7 +626,7 @@ cc_ver_info=""
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
 echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${diff_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
 echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_open}${branch_color}${ICON_BRANCH} $branch${RESET}${branch_close}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${mode_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
-echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${long_ctx_info}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
+echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
 # why: ls-remote hits the network on every render otherwise; cache it 1h and refresh in background so the line never blocks

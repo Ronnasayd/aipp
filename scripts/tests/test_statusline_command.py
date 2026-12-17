@@ -492,7 +492,7 @@ def test_update_available_hidden_without_valid_tags(tmp_path, local, remote):
 
 
 def test_payload_badges(tmp_path):
-    """New payload fields render: diff, api share, modes, >200k, subdir and 7d pace.
+    """New payload fields render: diff, api share, modes, subdir and 7d pace.
 
     Args:
         tmp_path (Path): Directory used as cwd, project dir and fake HOME parent.
@@ -506,7 +506,6 @@ def test_payload_badges(tmp_path):
             "fast_mode": True,
             "thinking": {"enabled": False},
             "output_style": {"name": "Explanatory"},
-            "exceeds_200k_tokens": True,
             "cost": {
                 "total_duration_ms": 100000,
                 "total_api_duration_ms": 25000,
@@ -524,5 +523,4 @@ def test_payload_badges(tmp_path):
     assert "(api 25%)" in plain
     assert "+42/-7" in plain
     assert "fast" in plain and "no-think" in plain and "Explanatory" in plain
-    assert ">200k" in plain
     assert "/ +4.0%)" in plain
