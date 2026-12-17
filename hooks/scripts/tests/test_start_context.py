@@ -304,3 +304,15 @@ def test_project_ports_rendering_unchanged(
         "- PID 10 | ports 3000,3001 | `cmd10`\n"
         "- PID 20 | ports 8080 | `cmd20`"
     )
+
+
+def test_config_glob_lists_root_files_only(tmp_path: Path) -> None:
+    """`*config*` matches only files at the project root, not nested ones."""
+    (tmp_path / "app.config.json").write_text("", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "nested.config.json").write_text("", encoding="utf-8")
+
+    text = start_context.find_config_files({"cwd": str(tmp_path)})
+
+    assert "`app.config.json`" in text
+    assert "nested.config.json" not in text

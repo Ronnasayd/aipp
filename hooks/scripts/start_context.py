@@ -120,10 +120,10 @@ def find_config_files(payload: dict) -> str:
 
     ignored_dirs = {".git", "node_modules", ".venv", "__pycache__", ".stryker"}
     non_config_exts = (".md", ".markdown", ".txt", ".rst")
+    # why: root only; next() stops the walk before it descends into subdirs
     glob_hits = [
-        os.path.relpath(os.path.join(root, name), cwd)
-        for root, _dirs, files in walk_respecting_gitignore(cwd, ignored_dirs)
-        for name in files
+        name
+        for name in next(walk_respecting_gitignore(cwd, ignored_dirs), ("", [], []))[2]
         if "config" in name.lower() and not name.lower().endswith(non_config_exts)
     ]
     # why: build/vendor output trees are slow to walk and hold third-party Dockerfiles
@@ -174,7 +174,7 @@ def find_config_files(payload: dict) -> str:
         lines.append("\n### Docker\n")
         lines.extend(f"- `{p}`" for p in docker_hits)
     if glob_hits:
-        lines.append("\n### Matching `*config*`\n")
+        lines.append("\n### Matching `*config*` (root)\n")
         lines.extend(f"- `{p}`" for p in glob_hits)
     if known_hits:
         lines.append("\n### Known config files\n")
