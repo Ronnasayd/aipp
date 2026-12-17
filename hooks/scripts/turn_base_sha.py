@@ -6,6 +6,10 @@ lint gate can diff against a fixed point even if the agent commits mid-turn
 (diffing live HEAD against itself always shows nothing after a commit).
 Skipped when the tlc harness already records it for this session; read it
 back with utils.get_turn_base_sha.
+
+Also writes the turn-start marker (utils.turn_start_marker): the first field of
+/proc/uptime when the prompt arrives, read by stop_server_gate.py to tell
+listeners started this turn from older ones.
 """
 
 import json
@@ -21,9 +25,12 @@ from utils import (
     run_command_cwd,
     tlc_session_path,
     tmp_project_dir,
+    turn_start_marker,
 )
 
 LOG = get_hooks_logger("TurnBaseSha")
+
+UPTIME_PATH = "/proc/uptime"
 
 
 def _pin_head(project_root: str, session_id: str) -> None:
@@ -38,6 +45,20 @@ def _pin_head(project_root: str, session_id: str) -> None:
     )
     sha_path.write_text(result["output"], encoding="utf-8")
     LOG.debug("Pinned turn-base SHA %s to %s", result["output"], sha_path)
+
+
+def _mark_turn_start(project_root: str, session_id: str) -> None:
+    """Replace this session's turn-start marker with the current uptime."""
+    marker = turn_start_marker(project_root, session_id)
+    # hazard: a stale marker would make earlier turns' servers look new
+    marker.unlink(missing_ok=True)
+    try:
+        with open(UPTIME_PATH, encoding="utf-8") as f:
+            uptime = f.read().split()[0]
+    except (OSError, IndexError) as exc:
+        LOG.debug("Cannot read %s, no turn-start marker: %s", UPTIME_PATH, exc)
+        return
+    marker.write_text(uptime, encoding="utf-8")
 
 
 def main() -> None:
@@ -59,11 +80,8 @@ def main() -> None:
     else:
         _pin_head(project_root, session_id)
 
-    loop_count_path = (
-        tmp_project_dir(project_root, "stop-loop-count")
-        / f"{get_session_id_short(session_id)}.txt"
-    )
-    loop_count_path.write_text("0", encoding="utf-8")
+    if session_id:
+        _mark_turn_start(project_root, session_id)
 
     sys.stdout.write(stdin_data)
     sys.exit(0)

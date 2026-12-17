@@ -1115,9 +1115,8 @@ def _inode_to_listen_port() -> dict[str, int]:
                 next(f, None)  # why: first line is the column header
                 for line in f:
                     parts = line.split()
-                    if (
-                        len(parts) < 10 or parts[3] != "0A"
-                    ):  # invariant: 0A is TCP_LISTEN
+                    # invariant: state 0A is TCP_LISTEN
+                    if len(parts) < 10 or parts[3] != "0A":
                         continue
                     port = int(parts[1].split(":")[1], 16)
                     inode_to_port[parts[9]] = port
