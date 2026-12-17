@@ -75,3 +75,9 @@ def test_unknown_fields_and_specific_output_are_stripped():
     }
     assert _fit("SessionEnd", {"decision": "approve", "reason": "x"}) is None
     assert _fit("PostToolUse", "[]") is None
+
+
+def test_stop_block_keeps_hook_reason_verbatim():
+    reason = "PID 1 | ports 80 | x\nkill <pid>"
+    out = _fit("Stop", {"decision": "block", "reason": reason})
+    assert out == {"decision": "block", "reason": reason}
