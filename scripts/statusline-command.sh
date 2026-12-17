@@ -656,7 +656,7 @@ if [ -n "$local_tag" ] && [ -n "$remote_tag" ] && [ "$remote_tag" != "$local_tag
     echo -e "${RESET}"
 fi
 
-# why: same per-tag "first pending" rule as hooks/scripts/taskmaster_next_task.py
+# why: same per-tag "first pending" rule as hooks/scripts/session_resume.py
 TASKS_FILE="$project_dir/.taskmaster/tasks/tasks.json"
 if [ -f "$TASKS_FILE" ]; then
     next_tasks=$(jq -r 'to_entries[] | .key as $t | (.value.tasks // []) as $all | ($all | map(select(.status == "pending")) | first) // empty | "\($t)(\($all | length)): #\(.id) \(.title)"' "$TASKS_FILE" 2>/dev/null)
