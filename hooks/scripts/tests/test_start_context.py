@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
 import start_context
+import utils
 
 GLOSSARY = """# Ctx
 
@@ -284,3 +286,21 @@ def test_docker_walk_skips_build_and_vendor_dirs(
 
     assert "`Dockerfile`" in text
     assert heavy_dir not in text
+
+
+def test_project_ports_rendering_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Project listeners render as header, blank line, rows sorted by pid."""
+    real_root = os.path.realpath(tmp_path)
+    monkeypatch.setattr(
+        utils, "_listen_ports_by_pid", lambda: {"20": {8080}, "10": {3001, 3000}}
+    )
+    monkeypatch.setattr(utils, "_pid_cwd", lambda _pid: real_root)
+    monkeypatch.setattr(utils, "_pid_cmdline", lambda pid: f"cmd{pid}")
+
+    assert start_context.project_ports({"cwd": str(tmp_path)}) == (
+        "## Project services running on the following ports\n\n"
+        "- PID 10 | ports 3000,3001 | `cmd10`\n"
+        "- PID 20 | ports 8080 | `cmd20`"
+    )

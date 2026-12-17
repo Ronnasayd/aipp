@@ -1098,6 +1098,121 @@ def get_turn_base_sha(project_root: str, session_id: str) -> str | None:
         return None
 
 
+def turn_start_marker(project_root: str, session_id: str) -> Path:
+    """Per-session file holding /proc/uptime at the turn's start (turn_base_sha.py)."""
+    return (
+        tmp_project_dir(project_root, "turn-start")
+        / f"{get_session_id_short(session_id)}.txt"
+    )
+
+
+def _inode_to_listen_port() -> dict[str, int]:
+    """Map socket inode -> listening TCP port from /proc/net/tcp{,6}."""
+    inode_to_port = {}
+    for proto in ("tcp", "tcp6"):
+        try:
+            with open(f"/proc/net/{proto}", encoding="utf-8") as f:
+                next(f, None)  # why: first line is the column header
+                for line in f:
+                    parts = line.split()
+                    if (
+                        len(parts) < 10 or parts[3] != "0A"
+                    ):  # invariant: 0A is TCP_LISTEN
+                        continue
+                    port = int(parts[1].split(":")[1], 16)
+                    inode_to_port[parts[9]] = port
+        except (OSError, ValueError):
+            continue
+    return inode_to_port
+
+
+def _pid_listen_inodes(pid: str, inode_to_port: Mapping[str, int]) -> set[str]:
+    """Listening socket inodes a pid holds open, read from /proc/<pid>/fd."""
+    fd_dir = f"/proc/{pid}/fd"
+    try:
+        fds = os.listdir(fd_dir)
+    except OSError:
+        return set()
+    inodes = set()
+    for fd in fds:
+        try:
+            target = os.readlink(os.path.join(fd_dir, fd))
+        except OSError:
+            continue
+        if target.startswith("socket:[") and target[8:-1] in inode_to_port:
+            inodes.add(target[8:-1])
+    return inodes
+
+
+def _pid_ports_from_fds(pid: str, inode_to_port: Mapping[str, int]) -> set[int]:
+    """Listening ports a pid holds open via its /proc fd inodes."""
+    return {inode_to_port[i] for i in _pid_listen_inodes(pid, inode_to_port)}
+
+
+def _proc_pids() -> list[str]:
+    """Numeric entries of /proc."""
+    return [p for p in os.listdir("/proc") if p.isdigit()]
+
+
+def _listen_ports_by_pid() -> dict[str, set[int]]:
+    """Map pid -> listening ports for every pid visible to the current user.
+
+    ponytail: reads the global tables once and maps sockets to pids via a
+    /proc/[pid]/fd inode scan. Only pids owned by the current user are visible.
+    """
+    inode_to_port = _inode_to_listen_port()
+    if not inode_to_port:
+        return {}
+    by_pid = {p: _pid_ports_from_fds(p, inode_to_port) for p in _proc_pids()}
+    return {p: ports for p, ports in by_pid.items() if ports}
+
+
+def listen_inodes_by_pid() -> dict[str, set[str]]:
+    """Map pid -> listening socket inodes it holds, for every visible pid, any cwd."""
+    if not os.path.isdir("/proc/self"):
+        return {}
+    inode_to_port = _inode_to_listen_port()
+    if not inode_to_port:
+        return {}
+    by_pid = {p: _pid_listen_inodes(p, inode_to_port) for p in _proc_pids()}
+    return {p: inodes for p, inodes in by_pid.items() if inodes}
+
+
+def _pid_cwd(pid: str) -> str:
+    """Resolved working directory of a pid."""
+    return os.path.realpath(f"/proc/{pid}/cwd")
+
+
+def _pid_cmdline(pid: str) -> str:
+    """Command line of a pid, args joined by spaces, "?" when unreadable."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read().replace(b"\x00", b" ").decode(errors="replace").strip()
+    except OSError:
+        return "?"
+
+
+def project_listeners(root: str) -> list[tuple[int, list[int], str]]:
+    """(pid, sorted ports, cmdline) of TCP listeners whose cwd is `root` or under it.
+
+    Sorted by pid. Empty when /proc is unavailable (non-Linux).
+    """
+    if not os.path.isdir("/proc/self"):
+        return []
+    real_root = os.path.realpath(root)
+    rows = []
+    for pid, ports in _listen_ports_by_pid().items():
+        try:
+            pcwd = _pid_cwd(pid)
+        except OSError:
+            continue
+        if pcwd != real_root and not pcwd.startswith(real_root + os.sep):
+            continue
+        rows.append((int(pid), sorted(ports), _pid_cmdline(pid)))
+    rows.sort()
+    return rows
+
+
 def read_loop_count(project_root: str, namespace: str, key: str) -> int:
     """Current stop-loop count for key under namespace, 0 if absent/invalid."""
     path = tmp_project_dir(project_root, namespace) / f"{key}.txt"
