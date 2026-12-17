@@ -37,7 +37,13 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_TASK=$'\U0000F0AE'
     ICON_DISABLED=$'\U0001F6C7'
     ICON_FORK=$'\U0000F402'
+    ICON_FAST=$'\U0000F0E7'
+    ICON_STYLE=$'\U0000F1FC'
+    ICON_DIRS=$'\U0000F07C'
+    ICON_DIFF=$'\U0000F440'
+    ICON_WARN=$'\U0000F071'
 else
+    ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂" ICON_DIFF="±" ICON_WARN="⚠"
     ICON_TASK="📋"
     ICON_DISABLED="🛇"
     ICON_FORK="🍴"
@@ -56,25 +62,72 @@ input=$(cat)
 mkdir -p "$HOME/.cache/claude/logs"
 echo "$input" > "$HOME/.cache/claude/logs/claude_statusline.json"
 
-# Extract basic information
-# why: cwd drifts into subdirs during a session; the project root is the stable folder to show and link
-current_dir="${CLAUDE_PROJECT_DIR:-$(echo "$input" | jq -r '.workspace.current_dir')}"
-folder=$(basename "$current_dir")
-# OSC 8 hyperlink: clicking the folder segment opens it in VS Code (terminal must support OSC 8)
-vscode_open=$(printf '\e]8;;vscode://file%s\a' "${current_dir// /%20}")
-vscode_close=$(printf '\e]8;;\a')
-model=$(echo "$input" | jq -r '.model.display_name')
+# why: health probes are network calls; start them now so they overlap with the rest of the render
+memory_web="http://localhost:49374/web"
+CBM_PORT="${CBM_PORT:-9749}"
+cbm_web="http://localhost:${CBM_PORT}"
+curl -s --max-time 1 -o /dev/null "$memory_web" & memory_pid=$!
+curl -s --max-time 1 -o /dev/null "$cbm_web" & cbm_pid=$!
 
-# Context window usage percentage (📚 = library/context)
-ctx_pct=$(echo "$input" | jq -r '.context_window.used_percentage // 0')
+# why: one jq pass instead of one process per field; read assigns plain values, so payload text is never executed
+# invariant: \x1f is not whitespace, so empty fields keep their slot; newlines and \x1f inside values are blanked
+IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out exceeds_200k cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost lines_added lines_removed five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
+    (.workspace.project_dir // .workspace.current_dir // ""),
+    (.cwd // .workspace.current_dir // ""),
+    (.workspace.added_dirs // [] | length),
+    (.workspace.repo.host // ""),
+    (.workspace.repo.owner // ""),
+    (.workspace.repo.name // ""),
+    (.model.display_name // ""),
+    (.model.id // ""),
+    (.version // ""),
+    (.output_style.name // "default"),
+    (.fast_mode // false),
+    (.thinking.enabled != false),
+    (.effort.level // ""),
+    (.session_id // ""),
+    (.transcript_path // ""),
+    (.context_window.used_percentage // 0),
+    (.context_window.context_window_size // 0),
+    (.context_window.current_usage.input_tokens // 0),
+    (.context_window.current_usage.cache_read_input_tokens // 0),
+    (.context_window.current_usage.cache_creation_input_tokens // 0),
+    (.context_window.current_usage.output_tokens // 0),
+    (.exceeds_200k_tokens // false),
+    (.prompt_cache.warm // false),
+    (.prompt_cache.expires_at // ""),
+    (.prompt_cache.ttl // ""),
+    (.prompt_cache.hit_ratio // ""),
+    (.prompt_cache.recache_tokens_if_cold // 0),
+    (.cost.total_duration_ms // ""),
+    (.cost.total_api_duration_ms // 0),
+    (.cost.total_cost_usd // ""),
+    (.cost.total_lines_added // 0),
+    (.cost.total_lines_removed // 0),
+    (.rate_limits.five_hour.used_percentage // ""),
+    (.rate_limits.five_hour.resets_at // ""),
+    (.rate_limits.seven_day.used_percentage // ""),
+    (.rate_limits.seven_day.resets_at // "")
+] | map(tostring | gsub("[\n\u001f]"; " ")) | join("\u001f")')
+
+# why: cwd drifts into subdirs during a session; the project root is the stable folder to show and link
+project_dir="${CLAUDE_PROJECT_DIR:-$payload_project_dir}"
+folder=$(basename "$project_dir")
+# why: .claude.json, the PR marker and ai-memory key projects by the path Claude Code was opened in, the payload's project_dir
+project_name=$(basename "$payload_project_dir")
+# why: the root alone hides which subdir the session drifted into, so append it when cwd is below the root
+[ "$cwd" != "$project_dir" ] && [ "${cwd#"$project_dir"/}" != "$cwd" ] && folder="${folder}/${cwd#"$project_dir"/}"
+# OSC 8 hyperlink: clicking the folder segment opens it in VS Code (terminal must support OSC 8)
+vscode_open=$(printf '\e]8;;vscode://file%s\a' "${project_dir// /%20}")
+vscode_close=$(printf '\e]8;;\a')
+# why: without CLAUDE_CONFIG_DIR Claude Code keeps .claude.json in $HOME, not in ~/.claude
+claude_json="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+
+# Context window usage (📚 = library/context)
 ctx_pct_int=${ctx_pct%.*}
-ctx_size=$(echo "$input" | jq -r '.context_window.context_window_size // 0')
-ctx_usage=$(( (ctx_pct_int * ctx_size) / 100 ))
-input_tokens=$(echo "$input" | jq -r '.context_window.current_usage.input_tokens // 0')
-cache_read=$(echo "$input" | jq -r '.context_window.current_usage.cache_read_input_tokens // 0')
-cache_creation=$(echo "$input" | jq -r '.context_window.current_usage.cache_creation_input_tokens // 0')
-cache_warm=$(echo "$input" | jq -r '.prompt_cache.warm // false')
-cache_expires_at=$(echo "$input" | jq -r '.prompt_cache.expires_at // empty')
+# why: used_percentage is a rounded integer; the token sum is the exact context size
+ctx_usage=$(( input_tokens + cache_read + cache_creation ))
 source "$(dirname "${BASH_SOURCE[0]}")/statusline-theme.sh"
 
 # Field separator
@@ -115,8 +168,16 @@ if [ "$cache_warm" = "true" ] && [ -n "$cache_expires_at" ]; then
     ttl_secs=$(( cache_expires_at - now_ts ))
     if [ "$ttl_secs" -gt 0 ]; then
         ttl_info=$(printf "%d:%02d" $(( ttl_secs / 60 )) $(( ttl_secs % 60 )))
-        cache_ttl_info="${C_YELLOW}${ICON_CACHE} ${ttl_info}${RESET}"
+        cache_ttl_info="${C_YELLOW}${ICON_CACHE} ${ttl_info}${cache_ttl:+/${cache_ttl}}${RESET}"
     fi
+fi
+if [ -n "$cache_hit_ratio" ]; then
+    hit_pct=$(LC_NUMERIC=C awk -v r="$cache_hit_ratio" 'BEGIN{printf "%.0f", r*100}')
+    hit_color="$C_GREEN"
+    [ "$hit_pct" -lt 50 ] && hit_color="$C_RED"
+    # why: recache size is what the next call re-writes if the TTL lapses, the cost of letting the cache go cold
+    cache_hit_info="${hit_color}hit ${hit_pct}%${RESET} ${C_SUBTEXT}↻$(fmt_k "$cache_recache")${RESET}"
+    cache_ttl_info="${cache_ttl_info:+${cache_ttl_info} }${cache_hit_info}"
 fi
 
 # Detect project type and language info
@@ -148,8 +209,9 @@ git_info=""
 branch_open=""
 branch_close=""
 if [ -n "$branch" ]; then
-    # why: OSC 8 link to the branch page on the origin host; ssh remotes are rewritten to https
-    remote_web=$(git remote get-url origin 2>/dev/null | sed -E 's#^git@([^:]+):#https://\1/#; s#^ssh://([^@]+@)?([^/:]+)(:[0-9]+)?/#https://\2/#; s#^(https?://)[^@/]+@#\1#; s#\.git$##')
+    # why: OSC 8 link to the branch page; the payload already resolved origin to host/owner/name
+    remote_web=""
+    [ -n "$repo_host" ] && [ -n "$repo_owner" ] && [ -n "$repo_name" ] && remote_web="https://${repo_host}/${repo_owner}/${repo_name}"
     # hazard: remote URL lands inside an escape sequence; reject anything with spaces or control chars
     if [ "$branch" != "HEAD" ] && [[ "$remote_web" =~ ^https?://[^[:space:][:cntrl:]]+$ ]]; then
         branch_open="\e]8;;${remote_web}/tree/${branch}\e\\\\"
@@ -192,7 +254,6 @@ fi
 # PR review badge: marker written by hooks/scripts/pr_review_context.py at SessionStart,
 # keyed by the project dir name; absent marker means no review to report.
 pr_review_info=""
-project_name=$(basename "$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')")
 pr_marker="/tmp/pr-review-${project_name}.md"
 if [ -f "$pr_marker" ]; then
     pr_number=$(grep -oE 'PR #[0-9]+' "$pr_marker" | head -1)
@@ -207,7 +268,7 @@ memory_tmp="${TMPDIR:-/tmp}"
 memory_dir=$(find "$memory_tmp" -maxdepth 1 -type d -name 'ai-memory-pending.*' -user "$(id -u)" -perm 700 2>/dev/null | head -1)
 [ -n "$memory_dir" ] || memory_dir=$(mktemp -d "${memory_tmp%/}/ai-memory-pending.XXXXXX" 2>/dev/null)
 memory_report="${memory_dir}/${project_name}.md"
-memory_root=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
+memory_root="$payload_project_dir"
 # why: the CLI resolves the project from cwd; fall back to the statusline cwd when project_dir is gone
 pending_json=$(cd "$memory_root" 2>/dev/null || true; timeout 2 ai-memory pending-writes list --status pending --json 2>/dev/null)
 pending_count=$(echo "$pending_json" | jq -r 'if type == "array" then length else empty end' 2>/dev/null)
@@ -240,8 +301,6 @@ else
     [ -z "$memory_dir" ] || rm -f "$memory_report"
 fi
 
-# Claude Code version
-cc_version=$(claude --version 2>/dev/null | awk '{print $1}')
 
 # Thinking effort level (🧠 = thinking). Absent if model doesn't support it.
 effort_badge() {
@@ -256,18 +315,15 @@ effort_badge() {
     esac
     printf '%s' "${color}${ICON_EFFORT} $(render_bar "$filled" 5) $1${RESET}"
 }
-effort_level=$(echo "$input" | jq -r '.effort.level // empty')
 effort_info=""
 [ -n "$effort_level" ] && effort_info="${SEP}$(effort_badge "$effort_level")"
 
 # email proxy status
 email_info=""
 email_color="$C_MAUVE"
-email_info="${ICON_EMAIL} $(jq -r '.oauthAccount.emailAddress' "$CLAUDE_CONFIG_DIR/.claude.json")"
+email_info="${ICON_EMAIL} $(jq -r '.oauthAccount.emailAddress' "$claude_json")"
 
 # Session transcript link (first 8 chars of session_id)
-transcript_path=$(echo "$input" | jq -r '.transcript_path // empty')
-session_id=$(echo "$input" | jq -r '.session_id // empty')
 transcript_link=""
 if [ -n "$session_id" ] && [ -n "$transcript_path" ]; then
     session_id_short="${session_id:0:8}"
@@ -278,7 +334,6 @@ fi
 # Detailed breakdown written to TOOLS_LOG; group link (OSC 8) points there.
 TOOLS_LOG="$HOME/.cache/claude/logs/tools.log"
 serena_dash="http://localhost:24282/dashboard/"
-memory_web="http://localhost:49374/web"
 
 if pgrep -f "serena" > /dev/null; then
     serena_up=1; serena_dot="${C_GREEN}●${RESET}"
@@ -286,20 +341,20 @@ else
     serena_up=0; serena_dot=""
 fi
 
-if curl -s --max-time 1 -o /dev/null "$memory_web"; then
+if wait "$memory_pid"; then
     memory_up=1; memory_dot="${C_GREEN}●${RESET}"
 else
     memory_up=0; memory_dot="${C_RED}●${RESET}"
 fi
 
-if [ -f "$CLAUDE_PROJECT_DIR/rag-rat.toml" ] && [ ! -L "$CLAUDE_PROJECT_DIR/rag-rat.toml" ]; then
+if [ -f "$project_dir/rag-rat.toml" ] && [ ! -L "$project_dir/rag-rat.toml" ]; then
     ragrat_up=1; ragrat_dot="${C_GREEN}●${RESET}"
 else
     ragrat_up=0; ragrat_dot="${C_RED}●${RESET}"
 fi
 
 caveman_up=0
-CAVEMAN_FLAG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.caveman-active"
+CAVEMAN_FLAG="${config_dir}/.caveman-active"
 caveman_mode_detail="off"
 if [ -f "$CAVEMAN_FLAG" ] && [ ! -L "$CAVEMAN_FLAG" ]; then
     CAVEMAN_MODE=$(head -c 64 "$CAVEMAN_FLAG" 2>/dev/null | tr -d '\n\r' | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')
@@ -315,7 +370,7 @@ else
 fi
 
 ponytail_up=0
-PONYTAIL_FLAG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.ponytail-active"
+PONYTAIL_FLAG="${config_dir}/.ponytail-active"
 ponytail_mode_detail="off"
 if [ -f "$PONYTAIL_FLAG" ] && [ ! -L "$PONYTAIL_FLAG" ]; then
     PONYTAIL_MODE=$(head -c 64 "$PONYTAIL_FLAG" 2>/dev/null | tr -d '\n\r' | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')
@@ -330,23 +385,21 @@ else
     ponytail_dot="${C_RED}●${RESET}"
 fi
 
-RTK_FILE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/RTK.md"
+RTK_FILE="${config_dir}/RTK.md"
 if [ -f "$RTK_FILE" ]; then
     rtk_up=1; rtk_dot="${C_GREEN}●${RESET}"
 else
     rtk_up=0; rtk_dot="${C_RED}●${RESET}"
 fi
 
-TLC_FILE="$CLAUDE_PROJECT_DIR/.tlc/harness/config.json"
+TLC_FILE="$project_dir/.tlc/harness/config.json"
 if [ -f "$TLC_FILE" ]; then
     tlc_up=1; tlc_dot="${C_GREEN}●${RESET}"
 else
     tlc_up=0; tlc_dot="${C_RED}●${RESET}"
 fi
 
-CBM_PORT="${CBM_PORT:-9749}"
-cbm_web="http://localhost:${CBM_PORT}"
-if curl -s --max-time 1 -o /dev/null "$cbm_web"; then
+if wait "$cbm_pid"; then
     cbm_up=1; cbm_dot="${C_GREEN}●${RESET}"
 else
     cbm_up=0; cbm_dot=""
@@ -356,7 +409,7 @@ fi
     echo "tools status @ $(date '+%Y-%m-%d %H:%M:%S')"
     echo "serena     : $([ "$serena_up" -eq 1 ] && echo ON || echo OFF)  (dashboard: $serena_dash)"
     echo "ai-memory  : $([ "$memory_up" -eq 1 ] && echo ON || echo OFF)  (web: $memory_web)"
-    echo "rag-rat    : $([ "$ragrat_up" -eq 1 ] && echo ON || echo OFF)  (config: $CLAUDE_PROJECT_DIR/rag-rat.toml)"
+    echo "rag-rat    : $([ "$ragrat_up" -eq 1 ] && echo ON || echo OFF)  (config: $project_dir/rag-rat.toml)"
     echo "caveman    : $([ "$caveman_up" -eq 1 ] && echo ON || echo OFF)  (mode: $caveman_mode_detail)"
     echo "ponytail   : $([ "$ponytail_up" -eq 1 ] && echo ON || echo OFF)  (mode: $ponytail_mode_detail)"
     echo "rtk        : $([ "$rtk_up" -eq 1 ] && echo ON || echo OFF)  (file: $RTK_FILE)"
@@ -366,7 +419,7 @@ fi
 
 # why: same flag path the /readonly PreToolUse hook checks before blocking writes
 readonly_info=""
-[ -f "$CLAUDE_PROJECT_DIR/.claude/readonly" ] && readonly_info="${SEP}${C_RED}${ICON_READONLY} readonly${RESET}"
+[ -f "$project_dir/.claude/readonly" ] && readonly_info="${SEP}${C_RED}${ICON_READONLY} readonly${RESET}"
 
 # why: same exactly-"1" rule as hooks/scripts/utils.py autonomous_mode(); any other value is interactive
 autonomous_info=""
@@ -388,13 +441,11 @@ done
 tools_status="${SEP}${ICON_TOOLS} \e]8;;file://${TOOLS_LOG}\e\\\\tools(${tools_dots})\e]8;;\e\\\\"
 
 # why: .claude.json keys projects by the path Claude Code was opened in, which is project_dir, not a subdir cwd
-project_dir=$(echo "$input" | jq -r '.workspace.project_dir // .workspace.current_dir')
-disabled_mcps=$(jq -r --arg p "$project_dir" '.projects[$p].disabledMcpServers // [] | select(length > 0) | length' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.claude.json" 2>/dev/null)
+disabled_mcps=$(jq -r --arg p "$payload_project_dir" '.projects[$p].disabledMcpServers // [] | select(length > 0) | length' "$claude_json" 2>/dev/null)
 disabled_mcp_info=""
 [ -n "$disabled_mcps" ] && disabled_mcp_info="${SEP}${C_YELLOW}${ICON_DISABLED} mcp(${disabled_mcps})${RESET}"
 
 # Session duration (wall clock)
-duration_ms=$(echo "$input" | jq -r '.cost.total_duration_ms // empty')
 dur_info=""
 if [ -n "$duration_ms" ] && [ "$duration_ms" -gt 0 ] 2>/dev/null; then
     dur_s=$(( duration_ms / 1000 ))
@@ -406,11 +457,28 @@ if [ -n "$duration_ms" ] && [ "$duration_ms" -gt 0 ] 2>/dev/null; then
     else
         dur_fmt=$(printf "%02d:%02d" "$dur_m" "$dur_sec")
     fi
-    dur_info="${SEP}${C_TEAL}${ICON_DURATION} ${dur_fmt}${RESET}"
+    # why: API share of wall time separates waiting on the model from idle or tool time
+    api_pct=$(( api_duration_ms * 100 / duration_ms ))
+    dur_info="${SEP}${C_TEAL}${ICON_DURATION} ${dur_fmt} (api ${api_pct}%)${RESET}"
 fi
 
+diff_info=""
+if [ "$lines_added" -gt 0 ] || [ "$lines_removed" -gt 0 ]; then
+    diff_info="${SEP}${ICON_DIFF} ${C_GREEN}+${lines_added}${RESET}/${C_RED}-${lines_removed}${RESET}"
+fi
+
+# why: these settings change cost or output only when off their defaults, so stay silent otherwise
+mode_info=""
+[ "$fast_mode" = "true" ] && mode_info="${mode_info}${SEP}${C_YELLOW}${ICON_FAST} fast${RESET}"
+[ "$thinking_enabled" = "false" ] && mode_info="${mode_info}${SEP}${C_SUBTEXT}no-think${RESET}"
+[ "$output_style" != "default" ] && mode_info="${mode_info}${SEP}${C_MAUVE}${ICON_STYLE} ${output_style}${RESET}"
+[ "$added_dirs" -gt 0 ] && mode_info="${mode_info}${SEP}${ICON_DIRS} +${added_dirs} dirs"
+
+long_ctx_info=""
+# why: past 200k input tokens the request is billed at the long-context rate
+[ "$exceeds_200k" = "true" ] && long_ctx_info="${SEP}${C_RED}${ICON_WARN} >200k${RESET}"
+
 # Session cost
-cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty')
 cost_info=""
 if [ -n "$cost" ]; then
     # why: statusline re-renders without new API calls; keep last two distinct costs so delta = last request's cost
@@ -435,7 +503,6 @@ fi
 
 # why: cache reads re-send the whole history every call, so they are left out (same rule as skill-model-enforcer's meter)
 call_in=$(( input_tokens + cache_creation ))
-call_out=$(echo "$input" | jq -r '.context_window.current_usage.output_tokens // 0')
 call_total=$(( call_in + call_out ))
 # why: statusline re-renders without new API calls; the usage tuple identifies one call so it is summed once
 tok_state="/tmp/claude-statusline-tok-${session_id:-default}"
@@ -452,8 +519,6 @@ tok_avg=0
 tok_info="${ICON_TOKEN} tok(in:$(fmt_k "$call_in") out:$(fmt_k "$call_out") / ${ICON_MEAN}$(fmt_k "$tok_avg") / ${ICON_MAX}$(fmt_k "${tok_max:-0}"))"
 
 # Rate limit usage (session = 5-hour window, week = 7-day window)
-five_h=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-seven_d=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 
 rate_info=""
 if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
@@ -479,7 +544,6 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
     fi
 
     # Calculate time remaining in 5-hour session from resets_at timestamp
-    five_resets_at=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
     if [ -n "$five_resets_at" ]; then
         now_epoch=$(date +%s)
         remaining_seconds=$(( five_resets_at - now_epoch ))
@@ -516,7 +580,6 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
     fi
 
     # Calculate next weekly reset day from resets_at timestamp
-    seven_resets_at=$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')
     if [ -n "$seven_resets_at" ]; then
         reset_label=$(date -d "@$seven_resets_at" "+%d/%m - %H:%M")
     else
@@ -524,7 +587,15 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
         dow=$(date +%u)
         days_until_sun=$(( (7 - dow) % 7 ))
         [ "$days_until_sun" -eq 0 ] && days_until_sun=7
-        reset_label=$(date -v+"${days_until_sun}d" "+%d/%m")
+        reset_label=$(date -d "+${days_until_sun} days" "+%d/%m")
+    fi
+    # why: same linear-pace idea as the 5h window; 7d = 604800s, so expected% = elapsed/6048
+    seven_pace_info=""
+    if [ -n "$seven_resets_at" ]; then
+        seven_pace=$(LC_NUMERIC=C awk -v p="$seven_int" -v r="$seven_resets_at" -v now="$(date +%s)" 'BEGIN{e=604800-(r-now); if(e<0)e=0; d=p-e/6048; printf "%s%.1f", (d>=0?"+":"-"), (d<0?-d:d)}')
+        seven_pace_color="$C_GREEN"
+        [ "${seven_pace:0:1}" = "+" ] && seven_pace_color="$C_RED"
+        seven_pace_info=" / ${seven_pace_color}${seven_pace}%${RESET}"
     fi
 
     # why: rate_limits is account-wide; baseline at first sighting per session isolates this session's share
@@ -552,22 +623,22 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
     # why: render_bar's loop already saturates out-of-range fills, so no clamp needed.
     five_bar=$(render_bar $(( five_int / 5 )) 20)
     seven_bar=$(render_bar $(( seven_int / 5 )) 20)
-    rate_info="(${ICON_5H} 5h ${five_color}${five_bar} ${five_int}% -${time_left}${RESET} / ${C_MAUVE}${ICON_SESSION}+${five_sess}%${RESET}${mult_info} / ${pace_info})${SEP}(${ICON_WEEK} 7d ${seven_color}${seven_bar} ${seven_int}%${RESET} ${reset_label})"
+    rate_info="(${ICON_5H} 5h ${five_color}${five_bar} ${five_int}% -${time_left}${RESET} / ${C_MAUVE}${ICON_SESSION}+${five_sess}%${RESET}${mult_info} / ${pace_info})${SEP}(${ICON_WEEK} 7d ${seven_color}${seven_bar} ${seven_int}%${RESET} ${reset_label}${seven_pace_info})"
 fi
 
 # Output the complete status line
 cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
-echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
-echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_open}${branch_color}${ICON_BRANCH} $branch${RESET}${branch_close}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
-echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
+echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${diff_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
+echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_open}${branch_color}${ICON_BRANCH} $branch${RESET}${branch_close}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${mode_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
+echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${long_ctx_info}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"
 
 # why: ls-remote hits the network on every render otherwise; cache it 1h and refresh in background so the line never blocks
 aipp_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # why: a fixed name in shared /tmp lets another user plant the cache; the config dir is ours alone
-tag_cache="$CLAUDE_CONFIG_DIR/aipp-remote-tag"
+tag_cache="$config_dir/aipp-remote-tag"
 if [ -z "$(find "$tag_cache" -mmin -60 2>/dev/null)" ]; then
     # why: touching first stops concurrent renders from each spawning a refresh
     touch "$tag_cache"
@@ -586,7 +657,7 @@ if [ -n "$local_tag" ] && [ -n "$remote_tag" ] && [ "$remote_tag" != "$local_tag
 fi
 
 # why: same per-tag "first pending" rule as hooks/scripts/taskmaster_next_task.py
-TASKS_FILE="$CLAUDE_PROJECT_DIR/.taskmaster/tasks/tasks.json"
+TASKS_FILE="$project_dir/.taskmaster/tasks/tasks.json"
 if [ -f "$TASKS_FILE" ]; then
     next_tasks=$(jq -r 'to_entries[] | .key as $t | (.value.tasks // []) as $all | ($all | map(select(.status == "pending")) | first) // empty | "\($t)(\($all | length)): #\(.id) \(.title)"' "$TASKS_FILE" 2>/dev/null)
     while IFS= read -r t; do
@@ -607,7 +678,6 @@ if [ -n "$session_id" ]; then
     served_skill=$(jq -r '.skill // empty' "$served_file" 2>/dev/null)
     served_fork=$(jq -r '.fork // empty' "$served_file" 2>/dev/null)
     # why: the file holds the engine's id while $model is the display name, so both must be compared
-    model_id=$(echo "$input" | jq -r '.model.id // empty')
     # why: a forked skill is shown even on the session's model, so the user sees the fork itself
     if [ -n "$served_fork" ] ||
         { [ -n "$served_model" ] && [ "$served_model" != "$model" ] && [ "$served_model" != "$model_id" ]; } ||

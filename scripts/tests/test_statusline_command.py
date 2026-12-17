@@ -489,3 +489,40 @@ def test_update_available_hidden_without_valid_tags(tmp_path, local, remote):
     out = run_with_tags(tmp_path, local, remote)
     assert "update available" not in out
     assert "attacker.invalid" not in out
+
+
+def test_payload_badges(tmp_path):
+    """New payload fields render: diff, api share, modes, >200k, subdir and 7d pace.
+
+    Args:
+        tmp_path (Path): Directory used as cwd, project dir and fake HOME parent.
+    """
+    week_mid = int(time.time()) + 302400
+    output = run_statusline(
+        tmp_path,
+        {},
+        extra={
+            "cwd": str(tmp_path / "sub" / "dir"),
+            "fast_mode": True,
+            "thinking": {"enabled": False},
+            "output_style": {"name": "Explanatory"},
+            "exceeds_200k_tokens": True,
+            "cost": {
+                "total_duration_ms": 100000,
+                "total_api_duration_ms": 25000,
+                "total_lines_added": 42,
+                "total_lines_removed": 7,
+            },
+            "rate_limits": {
+                "five_hour": {"used_percentage": 10},
+                "seven_day": {"used_percentage": 54, "resets_at": week_mid},
+            },
+        },
+    )
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    assert f"{tmp_path.name}/sub/dir" in plain
+    assert "(api 25%)" in plain
+    assert "+42/-7" in plain
+    assert "fast" in plain and "no-think" in plain and "Explanatory" in plain
+    assert ">200k" in plain
+    assert "/ +4.0%)" in plain
