@@ -57,8 +57,7 @@ alias tmcpa="tmcp --all" # Toggle all user-scope MCP servers in .claude.json: to
 alias rri="rag-rat init --yes --no-hooks && rag-rat index --full" # Init rag-rat (no git hooks; lefthook.yml runs rag-rat maintenance instead): rag-rat-init
 alias sri="serena init" # Init serena in current project: serena-init
 alias osd="xdg-open http://localhost:24282/dashboard/" # Open serena dashboard
-alias afa="npx agent-flow-app" # Run agent-flow-app via npx: agent-flow-app
-alias aij='ai-jail "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"' # Run ai-jail sandbox: ai-jail
+alias afa="npx agent-flow-app" # Run agent-flow-app via npx: agent-flow-appl
 alias ca="bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh"
 alias cacs="bash $AI_PROJECT_ROOT_DIR/scripts/claude.accounts.sh choose"
 # why: config.toml cannot expand env vars, so PROTECT_FILES_EXTRA_ALLOWED dirs (; or , separated) become --rw-map flags at launch; falls back to the project's .claude/settings.local.json env
@@ -66,8 +65,8 @@ _aij_extra_maps() {
   local v="${PROTECT_FILES_EXTRA_ALLOWED:-$(jq -r '.env.PROTECT_FILES_EXTRA_ALLOWED // empty' .claude/settings.local.json 2>/dev/null)}" p
   for p in ${(s:;:)v//,/;}; do [[ -e $p ]] && print -l -- --rw-map "$p"; done
 }
-alias lca='ica ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ${(f)"$(_aij_extra_maps)"} claude' # Run Claude in ai-jail sandbox
-alias lcay='ica ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ${(f)"$(_aij_extra_maps)"} claude --permission-mode=bypassPermissions' # Run Claude in ai-jail sandbox, no permission prompts
+alias aij='ica $HOME/.cargo/bin/ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ${(f)"$(_aij_extra_maps)"}' # Run ai-jail sandbox: ai-jai
+alias lca='ica $HOME/.cargo/bin/ai-jail --terminal-passthrough --exec --claude-dir "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" ${(f)"$(_aij_extra_maps)"} claude' # Run Claude in ai-jail sandbox
 alias omniroute="ASDF_NODEJS_VERSION=24.16.0 npx omniroute"
 alias cchr="claude --chrome" # Run Claude with chrome browser integration enabled: claude-chrome
 alias cpln="claude --disallowedTools=Write,Edit,NotebookEdit" # Run Claude with some tools disabled: claude-no-write-edit
@@ -76,7 +75,7 @@ alias aimpl="ai-memory pending-writes list" # List AI Memory pending writes: ai-
 alias rc="exec $SHELL -c \"claude --continue;exec $SHELL\""
 alias lhi="LEFTHOOK_CONFIG=$AI_PROJECT_ROOT_DIR/lefthook/lefthook.yml lefthook install" # Install lefthook hooks: lefthook-install
 alias scvm="export CAVEMAN_DEFAULT_MODE=off && echo 'off' > $CLAUDE_CONFIG_DIR/.caveman-active" # stop caveman
-alias acvm="export CAVEMAN_DEFAULT_MODE=full && echo 'full' > $CLAUDE_CONFIG_DIR/.caveman-active" # activate  caveman
+alias acvm="export CAVEMAN_DEFAULT_MODE=ultracave && echo 'ultracave' > $CLAUDE_CONFIG_DIR/.caveman-active" # activate  caveman
 alias mif="uv run --project "$AI_PROJECT_ROOT_DIR" python3 $AI_PROJECT_ROOT_DIR/scripts/manage-ignore-files.py"
 # why: unalias first, an old ccd alias would expand inside `ccd()` on re-source and break parsing
 unalias ccd 2>/dev/null

@@ -425,7 +425,7 @@ autonomous_info=""
 
 # why: AI_JAIL comes from env_pass in ai-jail/config.toml, only set inside the sandbox
 jail_info=""
-[ -n "$AI_JAIL" ] && jail_info="${SEP}${C_GREEN}${ICON_JAIL}${RESET}"
+[ -n "$AI_JAIL" ] && jail_info="${SEP}${C_RED}${ICON_JAIL} jail${RESET}"
 
 tools_dots=""
 for d in "$serena_dot" "$memory_dot" "$ragrat_dot" "$caveman_dot" "$ponytail_dot" "$rtk_dot" "$tlc_dot" "$cbm_dot"; do
