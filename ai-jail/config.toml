@@ -75,6 +75,7 @@ env_pass = [
   "SSH_MCP_USER",
   "SSH_MCP_PORT",
   "SSH_MCP_PASSWORD",
+  "AI_MEMORY_AUTH_TOKEN",
   "AI_JAIL=1",                      # why: scripts/statusline-command.sh shows the jail indicator from it
 ]
 
