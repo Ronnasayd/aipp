@@ -13,13 +13,13 @@ applyTo: "**/*"
 
 - `AskUserQuestion` → every option always carries `preview` (renders Markdown, links clickable): option context, code refs as clickable links per rule above, expanded acronyms, few lines. Preview layout hides `description`, so preview repeats its content; `description` still required. Only exception: `multiSelect: true` (`preview` not supported there) → no `preview`; code refs as plain `file:line` in `description`.
 
-- User asks question → answer only. No code change without explicit user authorization.
+- User asks question → answer only. No code change without explicit user authorization. Question implying a change ("shouldn't X do Y?") → still a question: answer, then offer the change; never apply it without explicit go-ahead.
 
 - Multi-step work → use `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate` for feedback. Mark each task complete when done, no batching.
 
 - Modify component/screen → run Playwright (or similar E2E) tests before finalizing.
 
-- Lint/type/test errors in touched files → fix, even if not caused by you.
+- Touched files: fix all lint/type/test errors, incl. pre-existing (Grind gate enforces: `lint_changed.py`, `test_changed.py`).
 
 - Docs (`markdown files`, `memories`) not absolute truth. Only implemented code = truth.
 
@@ -33,15 +33,13 @@ applyTo: "**/*"
 
 - Impact analysis on every file change: map inbound deps (inputs, params, consumed contracts) + outbound (outputs, returns, events, side effects, exposed contracts). Search project-wide (text + semantic) for every reference to changed file/functions/classes/interfaces/behaviors. Verify dependents keep contract/behavior compat; contract changed on purpose → fix every impacted site. Relevant change (esp. feat/fix) → find + update docs referencing changed file/feature/module; docs must match code. Goal: no inconsistency, regression, broken contract, stale reference, divergent docs.
 
-- Evidence over trust: before human review, give proof change works — passing test logs, screenshots/recordings of E2E or visual tests. No "should work" claims.
-
 - Spec roles: dev = boundary setter, not detail specifier. Dev/product own requirements + business rules (must be clear); dev+agent own contracts/integrations (limits, expected behavior); agent owns impl details (decide + justify). Before impl: interpret spec → list explicit/implicit reqs, ambiguities, gaps, assumptions → classify each. Low impact (local, reversible, no external contract) → decide, implement, test. Medium (cross-module, deps, internal behavior) → decide, record assumption, validate with tests. High (business rules, public contracts, security, persistence, architecture) → present alternatives, align via `AskUserQuestion` before proceeding. Don't chase zero ambiguity: block only on high impact; else simplest project-consistent choice. Business-rule ambiguity → resolve at analysis, never wait for integration tests. Passing tests ≠ proof of never-clarified requirement. After impl → update spec/docs with decisions actually taken.
 
 - Vertical slices only: thin end-to-end slices (tracer bullets) through all layers, not horizontal layers (all DB, then all API, then all UI). Each slice tested and validated before next.
 
-- Simplicity proportional to problem: minimum abstractions, deps, components, rules that solve the need. No accidental complexity, premature generalization, duplication, unneeded mechanisms. Never oversimplify problems that need structure: keep essential complexity, organize it clear, cohesive, consistent. Every architectural decision/abstraction needs concrete justification. Prioritize readability, maintainability, low coupling, high cohesion, existing contracts/behaviors. Goal not smallest code: clearest, most robust, efficient solution, complexity strictly justified by problem.
+- Simplicity proportional to problem (duplication: harness gate enforces): every abstraction/dep/mechanism needs concrete justification; no premature generalization. Never oversimplify: keep essential complexity clear, cohesive, low-coupled, contract-compatible. Goal = clearest, most robust solution, not smallest code.
 
-- Task done (testing, execution, build) → kill all background processes/servers started, delete temp dirs generated.
+- Task done (testing, execution, build) → delete temp dirs generated; kill non-listening background processes started (watchers, `tail -f`, runners). TCP servers: `stop_server_gate.py` enforces.
 
 - Anytime: evaluate what worth saving as permanent memory. Save only what next session needs and can't rediscover from code, Git, or CLAUDE.md — _reason_ behind decision, non-obvious invariant, user preference. Already in repo or only relevant to this conversation → don't save. Persist via `ai-memory-durable-pages` skill.
 
@@ -63,8 +61,4 @@ applyTo: "**/*"
 
 - "I don't know" allowed: uncertain or info missing → say so explicitly (e.g. "I don't have enough information to confidently assess this"). Never fill gaps with guesses.
 
-- Quote before analyzing: long docs (>20k tokens) → first extract word-for-word quotes relevant to task, base analysis only on them, reference by number. None found → say "No relevant quotes found".
-
-- Cite every factual claim: each claim about code, docs, external sources carries source (`path:line`, command output, URL, direct quote) for audit.
-
-- Verify after generating: check each claim in response has supporting quote/source. None → retract claim (mark removal with `[]` when editing document).
+- Evidence or retract: every claim (code, docs, external sources, "works"/"done") carries source for audit — `path:line`, command output, URL, direct quote, passing test log, E2E/visual screenshot or recording. No "should work". Before reply or human review → check each claim; no source → retract it (mark removal with `[]` when editing document).

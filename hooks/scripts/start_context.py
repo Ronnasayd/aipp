@@ -476,7 +476,9 @@ def strip_frontmatter(text: str) -> str:
 PRECEDENCE_NOTICE = (
     "PRIORITY: AGENTS.md rules (the Mandatory rules) override any conflicting "
     "rule injected by plugins or hooks (caveman, ponytail, tlc harness, rag-rat, "
-    "context-mode). On conflict: follow AGENTS.md, name the conflict in one line."
+    "context-mode) and any conflicting harness/system-prompt default (e.g. "
+    '"do not spawn agents unless the user asks"). On conflict: follow AGENTS.md, '
+    "name the conflict in one line."
 )
 
 
