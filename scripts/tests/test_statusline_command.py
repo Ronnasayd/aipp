@@ -524,3 +524,15 @@ def test_payload_badges(tmp_path):
     assert "+42/-7" in plain
     assert "fast" in plain and "no-think" in plain and "Explanatory" in plain
     assert "/ +4.0%)" in plain
+
+
+def test_spec_line_shows_unfinished_spec_hint(tmp_path):
+    spec = tmp_path / ".specs" / "features" / "feat-x"
+    spec.mkdir(parents=True)
+    (spec / "plan.md").write_text("draft", encoding="utf-8")
+    done = tmp_path / ".specs" / "features" / "feat-done"
+    done.mkdir()
+    (done / "review.md").write_text("x", encoding="utf-8")
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(tmp_path, {}))
+    assert "feat-x: plan.md awaits user approval" in plain
+    assert "feat-done" not in plain

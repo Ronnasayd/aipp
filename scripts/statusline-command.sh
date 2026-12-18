@@ -659,6 +659,15 @@ if [ -f "$TASKS_FILE" ]; then
     done <<< "$next_tasks"
 fi
 
+# why: same unfinished-spec hints as the SessionStart hook; the hook owns the phase rules
+if [ -d "$project_dir/.specs/features" ]; then
+    next_specs=$(timeout 2 python3 "$aipp_root/hooks/scripts/session_resume.py" --specs "$project_dir" 2>/dev/null)
+    while IFS= read -r s; do
+        # hazard: feature dir names are repo data; printf %s keeps escapes in them inert
+        [ -n "$s" ] && printf '%b%s %s%b\n' "$C_TEAL" "$ICON_TASK" "$s" "$RESET"
+    done <<< "$next_specs"
+fi
+
 # why: tool-stats mod mirrors per-session counts here; its $.ui.status could only draw first in the footer
 tool_stats_file="/tmp/claude-tool-stats-${session_id}.txt"
 # why: /clear switches session_id without session.start, so the new id has no file until its first tool call

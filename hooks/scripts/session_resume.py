@@ -119,8 +119,36 @@ def spec_phase(feature_dir: Path, tags: dict) -> str | None:
     return hint.format(name=name) if hint else None
 
 
+def unfinished_specs(workspace_root: str, tags: dict) -> list[tuple[str, str]]:
+    """Find unfinished `.specs/features/*` dirs, most recently touched first.
+
+    Args:
+        workspace_root: Root directory path of the workspace.
+        tags: Taskmaster tags, to skip features they already cover.
+
+    Returns:
+        list[tuple[str, str]]: Up to MAX_SPECS (feature name, next-step hint).
+    """
+    features = Path(workspace_root) / ".specs" / "features"
+    if not features.is_dir():
+        return []
+    dirs = [d for d in features.iterdir() if d.is_dir()]
+    dirs.sort(
+        key=lambda d: max((f.stat().st_mtime for f in d.iterdir()), default=0),
+        reverse=True,
+    )
+    specs = []
+    for d in dirs:
+        phase = spec_phase(d, tags)
+        if phase:
+            specs.append((d.name, phase))
+        if len(specs) == MAX_SPECS:
+            break
+    return specs
+
+
 def specs_section(workspace_root: str, tags: dict) -> str | None:
-    """List unfinished `.specs/features/*` dirs, most recently touched first.
+    """List unfinished specs as a markdown section.
 
     Args:
         workspace_root: Root directory path of the workspace.
@@ -129,21 +157,7 @@ def specs_section(workspace_root: str, tags: dict) -> str | None:
     Returns:
         str | None: Markdown section, or None if every feature is done.
     """
-    features = Path(workspace_root) / ".specs" / "features"
-    if not features.is_dir():
-        return None
-    dirs = [d for d in features.iterdir() if d.is_dir()]
-    dirs.sort(
-        key=lambda d: max((f.stat().st_mtime for f in d.iterdir()), default=0),
-        reverse=True,
-    )
-    lines = []
-    for d in dirs:
-        phase = spec_phase(d, tags)
-        if phase:
-            lines.append(f"- `{d.name}`: {phase}")
-        if len(lines) == MAX_SPECS:
-            break
+    lines = [f"- `{n}`: {h}" for n, h in unfinished_specs(workspace_root, tags)]
     if not lines:
         return None
     header = "# [SessionStart] Unfinished specs (most recent first):\n"
@@ -166,6 +180,12 @@ def build_context(workspace_root: str) -> str | None:
 
 def main() -> None:
     """Execute hook to surface next pending taskmaster task."""
+    # why: the statusline shows the same spec hints; one source keeps both in sync
+    if len(sys.argv) == 3 and sys.argv[1] == "--specs":
+        root = sys.argv[2]
+        for name, hint in unfinished_specs(root, load_tasks(root)):
+            sys.stdout.write(f"{name}: {hint}\n")
+        return
     try:
         payload = json.load(sys.stdin)
         workspace_root = project_dir(payload)
