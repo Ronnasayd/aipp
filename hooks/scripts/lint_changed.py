@@ -86,6 +86,14 @@ def _session_paths(project_root: str) -> set[str] | None:
     base = get_turn_base_sha(project_root, os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     if not base:
         return None
+    return _paths_since(project_root, base)
+
+
+def _paths_since(project_root: str, base: str) -> set[str] | None:
+    """Paths changed since `base` (commits, worktree, untracked).
+
+    Returns None when `git diff` fails (e.g. unknown ref).
+    """
     diff = run_command_cwd(
         f"git diff --name-only --diff-filter=d {shlex.quote(base)}", cwd=project_root
     )
@@ -114,7 +122,8 @@ def _git_text(project_root: str, spec: str) -> str:
 def _md_failures(project_root: str, files: list[str], argv: list[str]) -> dict:
     """Lost references each changed markdown adds over its base revision.
 
-    Base is the turn-base SHA for `--session`, else HEAD. With `--staged` the
+    Base is the `--base` ref, the turn-base SHA for `--session`, else HEAD.
+    With `--staged` the
     staged blob is checked, since that is what the commit records.
 
     Args:
@@ -125,7 +134,7 @@ def _md_failures(project_root: str, files: list[str], argv: list[str]) -> dict:
     Returns:
         dict: `{"md_path_refs": result}` when any markdown fails, else empty.
     """
-    base = "HEAD"
+    base = _base_ref(argv) or "HEAD"
     if "--session" in argv:
         session_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
         base = get_turn_base_sha(project_root, session_id) or "HEAD"
@@ -151,8 +160,29 @@ def _md_failures(project_root: str, files: list[str], argv: list[str]) -> dict:
     }
 
 
+def _base_ref(argv: list[str]) -> str | None:
+    """Value of `--base REF` / `--base=REF`, or None when absent."""
+    for i, arg in enumerate(argv):
+        if arg == "--base":
+            return argv[i + 1] if i + 1 < len(argv) else ""
+        if arg.startswith("--base="):
+            return arg.split("=", 1)[1]
+    return None
+
+
 def _changed_paths(project_root: str, argv: list[str]) -> set[str]:
-    """Changed paths per selection flag: --staged, --session, else porcelain."""
+    """Changed paths per selection flag: --base, --staged, --session, else porcelain."""
+    base = _base_ref(argv)
+    if base is not None:
+        # why: a clean checkout has no dirty files, so only a diff against the PR base
+        # finds what the PR changed; an empty or unknown ref must fail, not
+        # lint nothing.
+        if not base:
+            raise SystemExit("lint_changed: --base needs a non-empty ref")
+        paths = _paths_since(project_root, base)
+        if paths is None:
+            raise SystemExit(f"lint_changed: cannot diff against --base {base}")
+        return paths
     if "--staged" in argv:
         return _staged_paths(project_root)
     if "--session" in argv:
@@ -249,7 +279,7 @@ def main() -> int:
     With `--staged` (lefthook pre-commit) only files staged for the commit are
     linted; with `--session` (tlc grind) every file changed since the turn-base
     SHA, including mid-turn commits; otherwise every file dirty in the working
-    tree. Repeatable
+    tree. `--base REF` (PR-base diff) lints every file changed since REF. Repeatable
     `--ignore GLOB` skips matching paths (e.g. `--ignore '**/unused/**'`).
 
     Returns:

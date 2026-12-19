@@ -55,6 +55,20 @@ INTERACTIVE_ONLY_DENY: list[str] = ["Bash(git rebase:*)"]
 # where no human exists to answer and protect_branches.py guards main branches.
 BYPASS_IMMUNE_ASK: list[str] = ["Bash(git push:*)"]
 
+# why: broad prefixes that can run arbitrary code or destroy work (env/timeout
+# wrap any command, find -delete, awk system(), sed -i). Interactive auto mode
+# leaves them to the classifier; autonomous sessions keep auto-approving them.
+AUTONOMOUS_ONLY_ALLOW: list[str] = [
+    "Bash(env:*)",
+    "Bash(timeout:*)",
+    "Bash(find:*)",
+    "Bash(awk:*)",
+    "Bash(sed:*)",
+    "Bash(cp:*)",
+    "Bash(mv:*)",
+    "Bash(git checkout:*)",
+]
+
 
 def load_settings(path: str | None = None) -> dict:
     """Load and return the permissions dict from settings.json.
@@ -150,7 +164,9 @@ def _merge_custom_permissions(settings: dict) -> dict:
     (deduplicated, order-preserving) for allow/deny/ask.
     """
     custom = {k: list(PERMISSIONS.get(k, [])) for k in ("allow", "deny", "ask")}
-    if not autonomous_mode():
+    if autonomous_mode():
+        custom["allow"] += AUTONOMOUS_ONLY_ALLOW
+    else:
         custom["deny"] += INTERACTIVE_ONLY_DENY
     if not any(custom.values()):
         return settings
@@ -569,8 +585,30 @@ def _ask_decision(cmd: str, bypass_permissions: bool) -> tuple[str, str]:
     return "ask", f"Sub-command '{cmd}' matches ask pattern"
 
 
+def _interactive_auto_decision(
+    sub_commands: list[str],
+) -> tuple[str | None, str | None]:
+    """Withhold allow/ask in interactive auto mode, except bypass-immune asks.
+
+    Args:
+        sub_commands: Normalized sub-commands of the Bash call.
+
+    Returns:
+        tuple[str | None, str | None]: ("ask", reason) for a bypass-immune
+            sub-command, else (None, None) so the classifier decides.
+    """
+    immune_patterns = parse_bash_patterns(BYPASS_IMMUNE_ASK)
+    for cmd in sub_commands:
+        if command_matches_pattern(cmd, immune_patterns):
+            return "ask", f"Sub-command '{cmd}' matches bypass-immune ask"
+    return None, None
+
+
 def decide(
-    command: str, settings: dict, bypass_permissions: bool = False
+    command: str,
+    settings: dict,
+    bypass_permissions: bool = False,
+    auto_mode: bool = False,
 ) -> tuple[str | None, str | None]:
     """Make a permission decision for a compound command.
 
@@ -583,16 +621,22 @@ def decide(
     except for BYPASS_IMMUNE_ASK patterns. With AIPP_AUTONOMOUS=1 every
     "ask" is promoted, in any permission mode. "deny" is always honored.
 
+    When ``auto_mode`` is True (payload permission_mode == "auto") and the
+    session is interactive, "allow" and "ask" are withheld so the auto mode
+    classifier decides; only BYPASS_IMMUNE_ASK patterns still prompt.
+
     Args:
         command: The command string to check.
         settings: Dictionary containing permissions configuration.
         bypass_permissions: Whether to promote "ask" decisions to "allow".
+        auto_mode: Whether permission_mode is "auto".
 
     Returns:
         tuple[str | None, str | None]: (decision, reason) tuple, where decision is
             "allow", "deny", "ask", or None; reason is the explanation or None.
     """
-    if not command or not command.strip():
+    sub_commands = decompose_command(command) if command and command.strip() else []
+    if not sub_commands:
         return None, None
 
     permissions = settings.get("permissions", {})
@@ -600,14 +644,16 @@ def decide(
     deny_patterns = parse_bash_patterns(permissions.get("deny", []))
     ask_patterns = parse_bash_patterns(permissions.get("ask", []))
 
-    sub_commands = decompose_command(command)
-    if not sub_commands:
-        return None, None
-
     # Check deny first
     for cmd in sub_commands:
         if command_matches_pattern(cmd, deny_patterns):
             return "deny", f"Sub-command '{cmd}' matches deny pattern"
+
+    # why: a hook "allow" skips the auto mode classifier and a hook "ask" sends
+    # the call to a prompt it never reviews; autonomous sessions keep the old
+    # promotion because no human is there to answer.
+    if auto_mode and not autonomous_mode():
+        return _interactive_auto_decision(sub_commands)
 
     # invariant: one ask sub-command forces a prompt for the whole chain,
     # unless bypassPermissions or AIPP_AUTONOMOUS=1 promotes it to allow.
@@ -687,7 +733,8 @@ def main() -> None:
     if bypass_permissions:
         log("permission_mode=bypassPermissions — 'ask' promoted to 'allow'")
 
-    decision, reason = decide(command, settings, bypass_permissions)
+    auto_mode = input_data.get("permission_mode") == "auto"
+    decision, reason = decide(command, settings, bypass_permissions, auto_mode)
 
     log(f"decision={decision or 'passthrough'} reason={reason or 'no pattern matched'}")
 
