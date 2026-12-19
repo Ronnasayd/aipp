@@ -294,7 +294,8 @@ def test_tok_shows_last_call_uncached_tokens_with_mean_and_max(tmp_path):
         plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(run_dir, {}, extra=extra))
     Path(f"/tmp/claude-statusline-tok-{session}").unlink(missing_ok=True)
     assert (
-        "tok(in:300 out:200 / \N{GREEK SMALL LETTER MU}3k / \N{DOWN TACK}8k)" in plain
+        "tok(\N{DOWNWARDS ARROW}300 \N{UPWARDS ARROW}200"
+        " / \N{GREEK SMALL LETTER MU}3k / \N{DOWN TACK}8k)" in plain
     )
 
 

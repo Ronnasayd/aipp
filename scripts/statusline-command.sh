@@ -502,7 +502,7 @@ if [ "$call_total" -gt 0 ] && [ "$tok_now" != "$tok_sig" ]; then
 fi
 tok_avg=0
 [ "${tok_count:-0}" -gt 0 ] && tok_avg=$(( tok_sum / tok_count ))
-tok_info="${ICON_TOKEN} tok(in:$(fmt_k "$call_in") out:$(fmt_k "$call_out") / ${ICON_MEAN}$(fmt_k "$tok_avg") / ${ICON_MAX}$(fmt_k "${tok_max:-0}"))"
+tok_info="${ICON_TOKEN} tok(↓$(fmt_k "$call_in") ↑$(fmt_k "$call_out") / ${ICON_MEAN}$(fmt_k "$tok_avg") / ${ICON_MAX}$(fmt_k "${tok_max:-0}"))"
 
 # Rate limit usage (session = 5-hour window, week = 7-day window)
 
@@ -594,22 +594,21 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
     fi
     five_sess=$(( five_int - five_base ))
 
-    # why: burn-rate multiplier vs. baseline 20%/60min; >1 means session drains 5h window faster than normal
-    mult_info=""
-    if [ -n "$duration_ms" ] && [ "$duration_ms" -gt 0 ] 2>/dev/null; then
-        mult=$(LC_NUMERIC=C awk -v p="$five_sess" -v ms="$duration_ms" 'BEGIN{printf "%.2f", (p / (ms / 60000)) / (20 / 60)}')
-        if LC_NUMERIC=C awk -v m="$mult" 'BEGIN{exit !(m > 1)}'; then
-            mult_color="$C_RED"
-        else
-            mult_color="$C_GREEN"
-        fi
-        mult_info=" / ${mult_color}×${mult}${RESET}"
-    fi
+    # why: 1% of the 5h window = 3min, same conversion the pace segment uses
+    sess_min=$(( five_sess * 3 ))
+    sess_time=$(printf "%02d:%02d" $(( sess_min / 60 )) $(( sess_min % 60 )))
 
     # why: render_bar's loop already saturates out-of-range fills, so no clamp needed.
-    five_bar=$(render_bar $(( five_int / 5 )) 20)
+    five_filled=$(( five_int / 5 ))
+    [ "$five_filled" -gt 20 ] && five_filled=20
+    # why: ceil so any session usage shows at least one cell; capped so it never paints past the filled part
+    sess_cells=$(( (five_sess + 4) / 5 ))
+    [ "$sess_cells" -gt "$five_filled" ] && sess_cells=$five_filled
+    prior_bar=$(render_bar $(( five_filled - sess_cells )) $(( five_filled - sess_cells )))
+    sess_bar=$(render_bar "$sess_cells" "$sess_cells")
+    five_bar="${prior_bar}${C_MAUVE}${sess_bar}${five_color}$(render_bar 0 $(( 20 - five_filled )))"
     seven_bar=$(render_bar $(( seven_int / 5 )) 20)
-    rate_info="(${ICON_5H} 5h ${five_color}${five_bar} ${five_int}% -${time_left}${RESET} / ${C_MAUVE}${ICON_SESSION}+${five_sess}%${RESET}${mult_info} / ${pace_info})${SEP}(${ICON_WEEK} 7d ${seven_color}${seven_bar} ${seven_int}%${RESET} ${reset_label}${seven_pace_info})"
+    rate_info="(${ICON_5H} 5h ${five_color}${five_bar} ${five_int}% -${time_left}${RESET} / ${C_MAUVE}${ICON_SESSION}+${five_sess}% - ${sess_time}${RESET} / ${pace_info})${SEP}(${ICON_WEEK} 7d ${seven_color}${seven_bar} ${seven_int}%${RESET} ${reset_label}${seven_pace_info})"
 fi
 
 # Output the complete status line
