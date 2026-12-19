@@ -112,3 +112,15 @@ def test_base_flag_unknown_ref_fails_loudly(repo: Path) -> None:
     """
     with pytest.raises(SystemExit, match="cannot diff"):
         lint_changed._changed_paths(str(repo), ["--base", "no-such-ref"])
+
+
+@pytest.mark.parametrize("argv", [["--base", ""], ["--base="]])
+def test_base_flag_empty_ref_fails_loudly(repo: Path, argv: list[str]) -> None:
+    """An empty `--base` value must stop CI, not fall back to porcelain.
+
+    Args:
+        repo: Temp git repo.
+        argv: Flag spelling with an empty ref.
+    """
+    with pytest.raises(SystemExit, match="non-empty ref"):
+        lint_changed._changed_paths(str(repo), argv)

@@ -173,9 +173,12 @@ def _base_ref(argv: list[str]) -> str | None:
 def _changed_paths(project_root: str, argv: list[str]) -> set[str]:
     """Changed paths per selection flag: --base, --staged, --session, else porcelain."""
     base = _base_ref(argv)
-    if base:
+    if base is not None:
         # why: CI has a clean checkout, so only a diff against the PR base
-        # finds what the PR changed; an unknown ref must fail, not lint nothing.
+        # finds what the PR changed; an empty or unknown ref must fail, not
+        # lint nothing.
+        if not base:
+            raise SystemExit("lint_changed: --base needs a non-empty ref")
         paths = _paths_since(project_root, base)
         if paths is None:
             raise SystemExit(f"lint_changed: cannot diff against --base {base}")
