@@ -22,8 +22,8 @@ def _write(tmp_path, log=LOG_FAILED):
     (tmp_path / "pytest.log").write_text(log, encoding="utf-8")
 
 
-def _outcomes(sync, pytest_, lint=""):
-    return {"sync": sync, "pytest": pytest_, "lint": lint}
+def _outcomes(sync, pytest_):
+    return {"sync": sync, "pytest": pytest_}
 
 
 def test_failed_run_lists_failures_and_errors(tmp_path):
@@ -32,7 +32,7 @@ def test_failed_run_lists_failures_and_errors(tmp_path):
 
     assert report["schema"] == "ci-report/v1"
     assert report["commit"] == "abc123"
-    sync, tests, _lint = report["checks"]
+    sync, tests = report["checks"]
     assert sync == {"name": "uv-sync", "kind": "build", "status": "passed"}
     assert tests["name"] == "pytest"
     assert tests["kind"] == "test"
@@ -63,7 +63,7 @@ def test_outcomes_map_to_report_statuses(tmp_path):
     assert ci_report.map_status("") == "skipped"
 
     report = ci_report.build_report("abc", _outcomes("failure", "skipped"), tmp_path)
-    assert [c["status"] for c in report["checks"]] == ["failed", "skipped", "skipped"]
+    assert [c["status"] for c in report["checks"]] == ["failed", "skipped"]
 
 
 def test_missing_log_still_gives_valid_check(tmp_path):
@@ -113,7 +113,6 @@ def test_cli_writes_report_from_env(tmp_path):
         "HEAD_SHA": "deadbeef",
         "SYNC_OUTCOME": "success",
         "PYTEST_OUTCOME": "success",
-        "LINT_OUTCOME": "failure",
         "PATH": "/usr/bin:/bin",
     }
     subprocess.run(
@@ -122,22 +121,4 @@ def test_cli_writes_report_from_env(tmp_path):
 
     report = json.loads((tmp_path / "ci-report.json").read_text(encoding="utf-8"))
     assert report["commit"] == "deadbeef"
-    assert [c["status"] for c in report["checks"]] == ["passed", "passed", "failed"]
-
-
-def test_lint_check_carries_its_log_tail(tmp_path):
-    (tmp_path / "lint.log").write_text("HEAD" + "z" * 10_000 + "LINT_TAIL", "utf-8")
-    report = ci_report.build_report(
-        "abc", _outcomes("success", "success", "failure"), tmp_path
-    )
-    lint = report["checks"][2]
-    assert lint["name"] == "lint"
-    assert lint["kind"] == "lint"
-    assert lint["status"] == "failed"
-    assert lint["log_excerpt"].endswith("LINT_TAIL")
-    assert len(lint["log_excerpt"]) <= ci_report.MAX_LOG
-
-
-def test_lint_check_without_log_has_no_excerpt(tmp_path):
-    report = ci_report.build_report("abc", _outcomes("success", "success"), tmp_path)
-    assert "log_excerpt" not in report["checks"][2]
+    assert [c["status"] for c in report["checks"]] == ["passed", "passed"]

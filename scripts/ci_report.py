@@ -1,8 +1,8 @@
 """Write ci-report.json (ci-report/v1) for the Claude PR review.
 
 Format: https://github.com/Ronnasayd/claude-pr-review#ci-report-optional
-Reads pytest.log and lint.log from the working directory, outcomes and the PR
-head SHA from the environment.
+Reads pytest.log from the working directory, outcomes and the PR head SHA from
+the environment.
 """
 
 import json
@@ -108,35 +108,13 @@ def build_pytest_check(outcome: str, workdir: Path) -> dict[str, object]:
     return check
 
 
-def build_lint_check(outcome: str, workdir: Path) -> dict[str, object]:
-    """Build the lint check from lint.log in workdir.
-
-    Args:
-        outcome: Outcome of the lint step (empty when it did not run).
-        workdir: Directory holding lint.log.
-
-    Returns:
-        The ci-report/v1 check for lint_changed.py.
-    """
-    check: dict[str, object] = {
-        "name": "lint",
-        "kind": "lint",
-        "status": map_status(outcome),
-    }
-    log = workdir / "lint.log"
-    if log.is_file():
-        text = log.read_text(encoding="utf-8", errors="replace").strip()
-        check["log_excerpt"] = text[-MAX_LOG:]
-    return check
-
-
 def build_report(head_sha: str, outcomes: dict[str, str], workdir: Path) -> dict:
     """Build the ci-report/v1 document for the given step outcomes.
 
     Args:
         head_sha: PR head commit the report describes.
-        outcomes: Step outcomes keyed by "sync", "pytest" and "lint".
-        workdir: Directory holding pytest.log and lint.log.
+        outcomes: Step outcomes keyed by "sync" and "pytest".
+        workdir: Directory holding pytest.log.
 
     Returns:
         The ci-report/v1 document.
@@ -151,7 +129,6 @@ def build_report(head_sha: str, outcomes: dict[str, str], workdir: Path) -> dict
                 "status": map_status(outcomes["sync"]),
             },
             build_pytest_check(outcomes["pytest"], Path(workdir)),
-            build_lint_check(outcomes.get("lint", ""), Path(workdir)),
         ],
     }
 
@@ -161,7 +138,6 @@ def main() -> None:
     outcomes = {
         "sync": os.environ.get("SYNC_OUTCOME", ""),
         "pytest": os.environ.get("PYTEST_OUTCOME", ""),
-        "lint": os.environ.get("LINT_OUTCOME", ""),
     }
     report = build_report(os.environ["HEAD_SHA"], outcomes, Path.cwd())
     Path("ci-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

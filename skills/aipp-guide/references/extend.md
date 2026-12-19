@@ -65,7 +65,7 @@ Each enabled skill costs its description in every session, so default to `false`
 
 ## Test
 
-- Everything CI runs (`.github/workflows/tests.yml`): `uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/spec-to-requirements-table/scripts`, then, on pull requests, `uv run hooks/scripts/lint_changed.py --base <PR base SHA>` (the grind's linter, scoped to the PR diff). Reproduce it with `uv run hooks/scripts/lint_changed.py --base origin/master`.
+- Everything CI runs (`.github/workflows/tests.yml`): `uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/spec-to-requirements-table/scripts`
 - MCP servers live in `src/`, with their own `uv` project (`cd src && uv sync`).
 
 The repo requires a failing test first where a test suite exists.
