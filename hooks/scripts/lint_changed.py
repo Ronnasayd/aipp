@@ -163,8 +163,8 @@ def _md_failures(project_root: str, files: list[str], argv: list[str]) -> dict:
 def _base_ref(argv: list[str]) -> str | None:
     """Value of `--base REF` / `--base=REF`, or None when absent."""
     for i, arg in enumerate(argv):
-        if arg == "--base" and i + 1 < len(argv):
-            return argv[i + 1]
+        if arg == "--base":
+            return argv[i + 1] if i + 1 < len(argv) else ""
         if arg.startswith("--base="):
             return arg.split("=", 1)[1]
     return None

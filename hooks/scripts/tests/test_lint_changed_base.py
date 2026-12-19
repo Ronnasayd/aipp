@@ -114,7 +114,7 @@ def test_base_flag_unknown_ref_fails_loudly(repo: Path) -> None:
         lint_changed._changed_paths(str(repo), ["--base", "no-such-ref"])
 
 
-@pytest.mark.parametrize("argv", [["--base", ""], ["--base="]])
+@pytest.mark.parametrize("argv", [["--base", ""], ["--base="], ["--base"]])
 def test_base_flag_empty_ref_fails_loudly(repo: Path, argv: list[str]) -> None:
     """An empty `--base` value must fail loudly, not fall back to porcelain.
 
