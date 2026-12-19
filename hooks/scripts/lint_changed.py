@@ -174,7 +174,7 @@ def _changed_paths(project_root: str, argv: list[str]) -> set[str]:
     """Changed paths per selection flag: --base, --staged, --session, else porcelain."""
     base = _base_ref(argv)
     if base is not None:
-        # why: CI has a clean checkout, so only a diff against the PR base
+        # why: a clean checkout has no dirty files, so only a diff against the PR base
         # finds what the PR changed; an empty or unknown ref must fail, not
         # lint nothing.
         if not base:
@@ -279,7 +279,7 @@ def main() -> int:
     With `--staged` (lefthook pre-commit) only files staged for the commit are
     linted; with `--session` (tlc grind) every file changed since the turn-base
     SHA, including mid-turn commits; otherwise every file dirty in the working
-    tree. `--base REF` (CI) lints every file changed since REF. Repeatable
+    tree. `--base REF` (PR-base diff) lints every file changed since REF. Repeatable
     `--ignore GLOB` skips matching paths (e.g. `--ignore '**/unused/**'`).
 
     Returns:

@@ -1,4 +1,4 @@
-"""Tests for lint_changed.py `--base REF`, the CI path-selection mode."""
+"""Tests for lint_changed.py `--base REF`, the PR-base diff path-selection mode."""
 
 # pylint: disable=protected-access
 # why: the selection helpers are private; testing them avoids running linters
@@ -105,7 +105,7 @@ def test_base_flag_md_check_compares_against_base(repo: Path) -> None:
 
 
 def test_base_flag_unknown_ref_fails_loudly(repo: Path) -> None:
-    """An unknown `--base` ref must stop CI instead of linting nothing.
+    """An unknown `--base` ref must fail loudly instead of linting nothing.
 
     Args:
         repo: Temp git repo.
@@ -116,7 +116,7 @@ def test_base_flag_unknown_ref_fails_loudly(repo: Path) -> None:
 
 @pytest.mark.parametrize("argv", [["--base", ""], ["--base="]])
 def test_base_flag_empty_ref_fails_loudly(repo: Path, argv: list[str]) -> None:
-    """An empty `--base` value must stop CI, not fall back to porcelain.
+    """An empty `--base` value must fail loudly, not fall back to porcelain.
 
     Args:
         repo: Temp git repo.
