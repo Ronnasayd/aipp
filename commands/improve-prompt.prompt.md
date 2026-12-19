@@ -1,5 +1,4 @@
 ---
-model: sonnet
 description: Turn a rough request into a clear, complete prompt ready to paste
 argument-hint: <rough prompt or idea>
 disable-model-invocation: true

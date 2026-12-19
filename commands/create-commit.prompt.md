@@ -1,5 +1,4 @@
 ---
-model: haiku
 effort: low
 disable-model-invocation: true
 ---
