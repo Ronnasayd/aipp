@@ -5,8 +5,17 @@
 
 from __future__ import annotations
 
+import io
+import json
+import sys
+from typing import TYPE_CHECKING
+
 import pytest  # type: ignore[import-not-found]  # pylint: disable=import-error
+import smart_approve
 from smart_approve import _merge_custom_permissions, decide
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SETTINGS = {"permissions": {"ask": ["Bash(curl:*)", "Bash(git push:*)"]}}
 
@@ -89,3 +98,73 @@ def test_git_rebase_denied_only_when_interactive(
         decide("git rebase origin/master", merged, bypass_permissions=True)[0]
         == expected
     )
+
+
+ALLOW_SETTINGS = {
+    "permissions": {
+        "allow": ["Bash(ls:*)"],
+        "ask": ["Bash(curl:*)", "Bash(git push:*)"],
+    }
+}
+
+
+@pytest.mark.parametrize("command", ["ls -la", "curl https://x"])
+def test_interactive_auto_mode_defers_to_classifier(command: str) -> None:
+    """Interactive auto mode: allow/ask stay silent so the classifier decides."""
+    assert decide(command, ALLOW_SETTINGS, auto_mode=True) == (None, None)
+
+
+def test_interactive_auto_mode_keeps_git_push_ask() -> None:
+    """git push is bypass-immune and keeps prompting in interactive auto mode."""
+    assert decide("ls && git push", ALLOW_SETTINGS, auto_mode=True)[0] == "ask"
+
+
+def test_interactive_auto_mode_still_denies() -> None:
+    """Deny is never deferred to the classifier."""
+    settings = {"permissions": {"deny": ["Bash(git restore:*)"]}}
+    assert decide("git restore .", settings, auto_mode=True)[0] == "deny"
+
+
+@pytest.mark.parametrize("command", ["ls -la", "curl https://x", "git push origin x"])
+def test_autonomous_auto_mode_unchanged(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """AIPP_AUTONOMOUS=1 keeps auto-approving in auto mode; no human to answer."""
+    monkeypatch.setenv("AIPP_AUTONOMOUS", "1")
+    assert decide(command, ALLOW_SETTINGS, auto_mode=True)[0] == "allow"
+
+
+@pytest.mark.parametrize(("env", "expected"), [(None, None), ("1", "allow")])
+def test_broad_allow_only_when_autonomous(
+    monkeypatch: pytest.MonkeyPatch, env: str | None, expected: str | None
+) -> None:
+    """Broad prefixes (sed, env, timeout...) auto-approve only in autonomous mode."""
+    if env is not None:
+        monkeypatch.setenv("AIPP_AUTONOMOUS", env)
+    merged = _merge_custom_permissions({})
+    assert decide("sed -i s/a/b/ f", merged)[0] == expected
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("auto", ""), ("default", "allow")])
+def test_main_reads_permission_mode_from_payload(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    mode: str,
+    expected: str,
+) -> None:
+    """main() must pass payload permission_mode through to decide()."""
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"permissions": {"allow": ["Bash(ls:*)"]}}))
+    monkeypatch.setenv("CLAUDE_SETTINGS_PATH", str(settings))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    payload = {
+        "tool_name": "Bash",
+        "permission_mode": mode,
+        "tool_input": {"command": "ls -la"},
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    smart_approve.main()
+    out = capsys.readouterr().out.strip()
+    got = json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else ""
+    assert got == expected

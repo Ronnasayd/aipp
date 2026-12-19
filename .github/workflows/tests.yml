@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # why: lint_changed.py --base diffs against the PR base commit, which a shallow clone lacks.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -27,12 +30,21 @@ jobs:
         id: pytest
         shell: bash
         run: uv run pytest scripts/ hooks/scripts lefthook/scripts skills/spec-to-requirements-table/scripts -q 2>&1 | tee pytest.log
+      # why: the same lint_changed.py the grind Stop hook runs, scoped to the PR diff, so "done" means the same locally and in CI; runs even when pytest failed.
+      - name: Lint changed files
+        id: lint
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run hooks/scripts/lint_changed.py --base "$BASE_SHA" 2>&1 | tee lint.log
       - name: Write CI report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           SYNC_OUTCOME: ${{ steps.sync.outcome }}
           PYTEST_OUTCOME: ${{ steps.pytest.outcome }}
+          LINT_OUTCOME: ${{ steps.lint.outcome }}
         run: python3 scripts/ci_report.py
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

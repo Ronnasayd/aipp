@@ -40,9 +40,8 @@ if [ "$NERD_FONT" = "1" ]; then
     ICON_FAST=$'\U0000F0E7'
     ICON_STYLE=$'\U0000F1FC'
     ICON_DIRS=$'\U0000F07C'
-    ICON_DIFF=$'\U0000F440'
 else
-    ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂" ICON_DIFF="±"
+    ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂"
     ICON_TASK="📋"
     ICON_DISABLED="🛇"
     ICON_FORK="🍴"
@@ -70,7 +69,7 @@ curl -s --max-time 1 -o /dev/null "$cbm_web" & cbm_pid=$!
 
 # why: one jq pass instead of one process per field; read assigns plain values, so payload text is never executed
 # invariant: \x1f is not whitespace, so empty fields keep their slot; newlines and \x1f inside values are blanked
-IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost lines_added lines_removed five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
+IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
     (.workspace.project_dir // .workspace.current_dir // ""),
     (.cwd // .workspace.current_dir // ""),
     (.workspace.added_dirs // [] | length),
@@ -100,8 +99,6 @@ IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo
     (.cost.total_duration_ms // ""),
     (.cost.total_api_duration_ms // 0),
     (.cost.total_cost_usd // ""),
-    (.cost.total_lines_added // 0),
-    (.cost.total_lines_removed // 0),
     (.rate_limits.five_hour.used_percentage // ""),
     (.rate_limits.five_hour.resets_at // ""),
     (.rate_limits.seven_day.used_percentage // ""),
@@ -460,11 +457,6 @@ if [ -n "$duration_ms" ] && [ "$duration_ms" -gt 0 ] 2>/dev/null; then
     dur_info="${SEP}${C_TEAL}${ICON_DURATION} ${dur_fmt} (api ${api_pct}%)${RESET}"
 fi
 
-diff_info=""
-if [ "$lines_added" -gt 0 ] || [ "$lines_removed" -gt 0 ]; then
-    diff_info="${SEP}${ICON_DIFF} ${C_GREEN}+${lines_added}${RESET}/${C_RED}-${lines_removed}${RESET}"
-fi
-
 # why: these settings change cost or output only when off their defaults, so stay silent otherwise
 mode_info=""
 [ "$fast_mode" = "true" ] && mode_info="${mode_info}${SEP}${C_YELLOW}${ICON_FAST} fast${RESET}"
@@ -624,7 +616,7 @@ fi
 cc_ver_info=""
 # OSC 8 hyperlink: v<version> -> release notes (degrades to plain text on terminals without support)
 [ -n "$cc_version" ] && cc_ver_info="${SEP}\e]8;;https://github.com/anthropics/claude-code/releases\e\\\\${C_SUBTEXT}v${cc_version}${RESET}\e]8;;\e\\\\"
-echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${diff_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
+echo -e "${email_color}${email_info}${RESET}${transcript_link}${dur_info}${cache_ttl_info:+${SEP}${cache_ttl_info}}${autonomous_info}"
 echo -e "${C_TEAL}${vscode_open}${ICON_FOLDER} $folder${vscode_close}${lang_info}${RESET}${SEP}${branch_open}${branch_color}${ICON_BRANCH} $branch${RESET}${branch_close}${git_info}${pr_review_info}${memory_pending_info}${SEP}${C_LAVENDER}${ICON_MODEL} $model${RESET}${effort_info}${mode_info}${readonly_info}${jail_info}${tools_status}${disabled_mcp_info}${cc_ver_info}"
 echo -e "${C_BLUE}${ICON_CTX} ctx ${ctx_bar} ${ctx_pct_int}% (${ctx_usage_k}k/${ctx_size_k}k)${RESET}${SEP}${C_LAVENDER}${tok_info}${RESET}${SEP}${cost_info#"${SEP}"}"
 echo -e "${rate_info}"

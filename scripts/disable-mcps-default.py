@@ -30,6 +30,7 @@ disabled_mcp_servers = [
     "aipp:postgresql",
     "aipp:mysql",
     "aipp:mongodb",
+    "aipp:gcloud",
     "plugin:rag-rat:rag-rat",
     "plugin:claude-platform:docs",
     "easel",
