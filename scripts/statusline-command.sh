@@ -604,9 +604,22 @@ if [ -n "$five_h" ] || [ -n "$seven_d" ]; then
     # why: ceil so any session usage shows at least one cell; capped so it never paints past the filled part
     sess_cells=$(( (five_sess + 4) / 5 ))
     [ "$sess_cells" -gt "$five_filled" ] && sess_cells=$five_filled
-    prior_bar=$(render_bar $(( five_filled - sess_cells )) $(( five_filled - sess_cells )))
-    sess_bar=$(render_bar "$sess_cells" "$sess_cells")
-    five_bar="${prior_bar}${C_MAUVE}${sess_bar}${five_color}$(render_bar 0 $(( 20 - five_filled )))"
+    # why: pace gap drawn in its own color: over-pace eats filled cells before the session part, under-pace lights the empty cells up to the expected mark
+    # hazard: remaining empty cells use C_SUBTEXT so green slack stays visible on a green (<50%) bar
+    pace_cells=$(( (${pace_diff_x1000:-0} + 4999) / 5000 ))
+    over_cells=0; slack_cells=0
+    if [ "${pace_sign:-}" = "+" ]; then
+        over_cells=$(( five_filled - sess_cells ))
+        [ "$pace_cells" -lt "$over_cells" ] && over_cells=$pace_cells
+    elif [ "${pace_sign:-}" = "-" ]; then
+        slack_cells=$(( 20 - five_filled ))
+        [ "$pace_cells" -lt "$slack_cells" ] && slack_cells=$pace_cells
+    fi
+    prior_cells=$(( five_filled - sess_cells - over_cells ))
+    # hazard: at >=80% the whole bar is already red, so over-pace switches to yellow to stay visible
+    over_color="$C_RED"
+    [ "$five_color" = "$C_RED" ] && over_color="$C_YELLOW"
+    five_bar="$(render_bar "$prior_cells" "$prior_cells")${over_color}$(render_bar "$over_cells" "$over_cells")${C_MAUVE}$(render_bar "$sess_cells" "$sess_cells")${C_GREEN}$(render_bar 0 "$slack_cells")${C_SUBTEXT}$(render_bar 0 $(( 20 - five_filled - slack_cells )))${five_color}"
     seven_bar=$(render_bar $(( seven_int / 5 )) 20)
     rate_info="(${ICON_5H} 5h ${five_color}${five_bar} ${five_int}% -${time_left}${RESET} / ${C_MAUVE}${ICON_SESSION}+${five_sess}% - ${sess_time}${RESET} / ${pace_info})${SEP}(${ICON_WEEK} 7d ${seven_color}${seven_bar} ${seven_int}%${RESET} ${reset_label}${seven_pace_info})"
 fi
