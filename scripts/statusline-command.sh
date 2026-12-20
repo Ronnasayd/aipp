@@ -10,42 +10,36 @@
 # Nerd Font icons: set NERD_FONT=1 to enable glyphs, anything else disables them
 NERD_FONT="${NERD_FONT:-1}"
 
-# why: bash decodes $'\U...' only under a UTF-8 locale; cloud sessions start in C/POSIX and print the escape text
-case "${LC_ALL:-${LC_CTYPE:-$LANG}}" in
-*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) ;;
-*) export LC_ALL=C.UTF-8 ;;
-esac
-
 if [ "$NERD_FONT" = "1" ]; then
-    ICON_PYTHON=$'\U0000E73C'
-    ICON_GO=$'\U0000E627'
-    ICON_EFFORT=$'\U0000EE9C'
-    ICON_EMAIL=$'\U0000F42F'
-    ICON_TOOLS=$'\U0000F013'
-    ICON_WRENCH=$'\U0000F0AD'
-    ICON_MEMORY=$'\U0000F0C7'
-    ICON_COST=$'\U000F0CF4'
-    ICON_WEEK=$'\U000F00ED'
-    ICON_FOLDER=$'\U0000F07B'
-    ICON_BRANCH=$'\U0000E702'
-    ICON_MODEL=$'\U000F06A9'
-    ICON_CTX=$'\U000F125F'
-    ICON_CACHE=$'\U0000F49B'
-    ICON_TOKEN=$'\U0000EB7E'
-    ICON_5H=$'\u23F1'
-    ICON_DURATION=$'\U000F0954'
-    ICON_SESSION=$'\U000025B2'
-    ICON_MEAN=$'\U000003BC'
-    ICON_MAX=$'\u22A4'
-    ICON_READONLY=$'\U0000F023'
-    ICON_AUTONOMOUS=$'\U0000F135'
-    ICON_JAIL=$'\U000F033E'
-    ICON_TASK=$'\U0000F0AE'
-    ICON_DISABLED=$'\U0001F6C7'
-    ICON_FORK=$'\U0000F402'
-    ICON_FAST=$'\U0000F0E7'
-    ICON_STYLE=$'\U0000F1FC'
-    ICON_DIRS=$'\U0000F07C'
+    ICON_PYTHON=$'\xee\x9c\xbc'
+    ICON_GO=$'\xee\x98\xa7'
+    ICON_EFFORT=$'\xee\xba\x9c'
+    ICON_EMAIL=$'\xef\x90\xaf'
+    ICON_TOOLS=$'\xef\x80\x93'
+    ICON_WRENCH=$'\xef\x82\xad'
+    ICON_MEMORY=$'\xef\x83\x87'
+    ICON_COST=$'\xf3\xb0\xb3\xb4'
+    ICON_WEEK=$'\xf3\xb0\x83\xad'
+    ICON_FOLDER=$'\xef\x81\xbb'
+    ICON_BRANCH=$'\xee\x9c\x82'
+    ICON_MODEL=$'\xf3\xb0\x9a\xa9'
+    ICON_CTX=$'\xf3\xb1\x89\x9f'
+    ICON_CACHE=$'\xef\x92\x9b'
+    ICON_TOKEN=$'\xee\xad\xbe'
+    ICON_5H=$'\xe2\x8f\xb1'
+    ICON_DURATION=$'\xf3\xb0\xa5\x94'
+    ICON_SESSION=$'\xe2\x96\xb2'
+    ICON_MEAN=$'\xce\xbc'
+    ICON_MAX=$'\xe2\x8a\xa4'
+    ICON_READONLY=$'\xef\x80\xa3'
+    ICON_AUTONOMOUS=$'\xef\x84\xb5'
+    ICON_JAIL=$'\xf3\xb0\x8c\xbe'
+    ICON_TASK=$'\xef\x82\xae'
+    ICON_DISABLED=$'\xf0\x9f\x9b\x87'
+    ICON_FORK=$'\xef\x90\x82'
+    ICON_FAST=$'\xef\x83\xa7'
+    ICON_STYLE=$'\xef\x87\xbc'
+    ICON_DIRS=$'\xef\x81\xbc'
 else
     ICON_FAST="⚡" ICON_STYLE="🎨" ICON_DIRS="📂"
     ICON_TASK="📋"
