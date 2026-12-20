@@ -493,7 +493,7 @@ def test_update_available_hidden_without_valid_tags(tmp_path, local, remote):
 
 
 def test_payload_badges(tmp_path):
-    """New payload fields render: api share, modes, subdir and 7d pace; no diff.
+    """New payload fields render: api share, modes, root folder and 7d pace; no diff.
 
     Args:
         tmp_path (Path): Directory used as cwd, project dir and fake HOME parent.
@@ -520,7 +520,7 @@ def test_payload_badges(tmp_path):
         },
     )
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    assert f"{tmp_path.name}/sub/dir" in plain
+    assert f"{tmp_path.name}/sub" not in plain and tmp_path.name in plain
     assert "(api 25%)" in plain
     assert "+42/-7" not in plain
     assert "fast" in plain and "no-think" in plain and "Explanatory" in plain

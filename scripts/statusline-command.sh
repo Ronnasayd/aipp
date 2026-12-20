@@ -69,9 +69,8 @@ curl -s --max-time 1 -o /dev/null "$cbm_web" & cbm_pid=$!
 
 # why: one jq pass instead of one process per field; read assigns plain values, so payload text is never executed
 # invariant: \x1f is not whitespace, so empty fields keep their slot; newlines and \x1f inside values are blanked
-IFS=$'\x1f' read -r payload_project_dir cwd added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
+IFS=$'\x1f' read -r payload_project_dir added_dirs repo_host repo_owner repo_name model model_id cc_version output_style fast_mode thinking_enabled effort_level session_id transcript_path ctx_pct ctx_size input_tokens cache_read cache_creation call_out cache_warm cache_expires_at cache_ttl cache_hit_ratio cache_recache duration_ms api_duration_ms cost five_h five_resets_at seven_d seven_resets_at < <(echo "$input" | jq -r '[
     (.workspace.project_dir // .workspace.current_dir // ""),
-    (.cwd // .workspace.current_dir // ""),
     (.workspace.added_dirs // [] | length),
     (.workspace.repo.host // ""),
     (.workspace.repo.owner // ""),
@@ -110,8 +109,6 @@ project_dir="${CLAUDE_PROJECT_DIR:-$payload_project_dir}"
 folder=$(basename "$project_dir")
 # why: .claude.json, the PR marker and ai-memory key projects by the path Claude Code was opened in, the payload's project_dir
 project_name=$(basename "$payload_project_dir")
-# why: the root alone hides which subdir the session drifted into, so append it when cwd is below the root
-[ "$cwd" != "$project_dir" ] && [ "${cwd#"$project_dir"/}" != "$cwd" ] && folder="${folder}/${cwd#"$project_dir"/}"
 # OSC 8 hyperlink: clicking the folder segment opens it in VS Code (terminal must support OSC 8)
 vscode_open=$(printf '\e]8;;vscode://file%s\a' "${project_dir// /%20}")
 vscode_close=$(printf '\e]8;;\a')
