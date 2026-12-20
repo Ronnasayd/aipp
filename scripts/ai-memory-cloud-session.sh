@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# SessionStart hook for Claude Code cloud sessions: clone (or update) the ai-memory wiki,
+# SessionStart hook for Claude Code cloud sessions: update the aipp clone, clone (or update) the ai-memory wiki,
 # reindex it and start the ai-memory server. No-op outside the cloud.
 set -uo pipefail
 
 # why: cloud setup scripts run before environment variables exist, so the wiki token is only visible here.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
+
+# why: the environment cache keeps the aipp clone from setup time, so pushes to master never reach later sessions without a pull.
+# hazard: git replaces files by new inode, so pulling this running script is safe; a failed pull must not block the session.
+git -C "${AI_PROJECT_ROOT_DIR:-$HOME/aipp}" pull -q --ff-only 2>/dev/null || true
 
 WIKI_DIR="${AI_MEMORY_WIKI_DIR:-${AI_MEMORY_DATA_DIR:-$HOME/.local/share/ai-memory}/wiki}"
 WIKI_URL="${AI_MEMORY_WIKI_URL:-https://github.com/Ronnasayd/ai-memory-wiki.git}"
