@@ -21,6 +21,11 @@ const lines = atom(
   { plugin: "statusline-band", key: "lines" } as const,
   [] as Line[]
 );
+const isCollapsed = atom(
+  { plugin: "statusline-band", key: "isCollapsed" } as const,
+  false
+);
+const TOGGLE_KEY = "toggle";
 
 // invariant: the script emits only SGR (`ESC[...m`) and OSC 8 (`ESC]8;;url` ended by BEL or ST)
 const ESCAPE_PATTERN =
@@ -309,8 +314,11 @@ export const register: Register = (on) => {
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     // why: the CLI draws statusline-command.sh itself through settings.json statusLine
     if (e.surface === "terminal") return next(e);
-    const current = await read($, lines);
-    if (e.props.hasSurvey || current.length === 0) return next(e);
+    const all = await read($, lines);
+    if (e.props.hasSurvey || all.length === 0) return next(e);
+    const collapsed = await read($, isCollapsed);
+    // invariant: the first segment (the email) stays drawn so it can expand the band again
+    const current = collapsed ? [all[0]!.slice(0, 1)] : all;
     const elements = $.ui.resolve(e);
     const { Box, Text, Link, Button } = elements;
     // why: these surfaces lack the Nerd Font, so the glyphs are drawn as Svg pictures
@@ -339,6 +347,18 @@ export const register: Register = (on) => {
                     {piece.text}
                   </Text>
                 );
+                // why: an Svg inside a Button turns it into a card, so only the email text toggles
+                if (row === 0 && col === 0) {
+                  return (
+                    <Button
+                      key={TOGGLE_KEY}
+                      plain
+                      onPress={() => update($, isCollapsed, (was) => !was)}
+                    >
+                      {text}
+                    </Button>
+                  );
+                }
                 const { href } = segment;
                 if (!href) return text;
                 // why: a remote surface (the VS Code extension) draws a non-https Link as plain text

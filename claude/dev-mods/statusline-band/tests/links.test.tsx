@@ -16,7 +16,7 @@ const BAND = {
 } as const;
 
 const OUTPUT =
-  "\x1b]8;;vscode://file/work\x07aipp\x1b]8;;\x07 \x1b]8;;https://github.com/o/r\x1b\\main\x1b]8;;\x1b\\\n";
+  "me@x.io\n\x1b]8;;vscode://file/work\x07aipp\x1b]8;;\x07 \x1b]8;;https://github.com/o/r\x1b\\main\x1b]8;;\x1b\\\n";
 const USAGE = {
   input_tokens: 10,
   output_tokens: 20,
@@ -96,7 +96,9 @@ test("a non-https link is a Button that opens it; https stays a Link", async ($,
   await clock.advance(AFTER_TICK_MS);
   const band = await $.ui.mount({ ...BAND, surface: "vscode" });
   expect(await band.find({ type: "Link" })).toBeDefined();
-  const buttons = await band.findAll({ type: "Button" });
+  const buttons = (await band.findAll({ type: "Button" })).filter(
+    (button: any) => button.key !== "toggle"
+  );
   expect(buttons).toHaveLength(1);
   await band.press({ key: buttons[0]!.key! });
   expect(opened).toEqual([["xdg-open", "vscode://file/work"]]);
@@ -134,4 +136,19 @@ test("the payload carries the last main-thread step's usage, effort, API time an
   expect(payload.context_window.current_usage).toMatchObject(USAGE);
   expect(payload.prompt_cache.hit_ratio).toBe(0.9);
   expect(payload.cost.total_api_duration_ms).toBe(STEP_MS);
+});
+
+test("the email toggles the band down to itself and back", async ($, on) => {
+  const { clock } = await start($, on, ["vscode"]);
+  await clock.advance(AFTER_TICK_MS);
+  const band = await $.ui.mount({ ...BAND, surface: "vscode" });
+  expect((await band.find({ type: "Button", key: "toggle" }))?.text).toBe(
+    "me@x.io"
+  );
+  await band.press({ key: "toggle" });
+  expect(await band.find({ type: "Link" })).toBeFalsy();
+  expect(await band.find({ type: "Button", key: "toggle" })).toBeDefined();
+  await band.press({ key: "toggle" });
+  expect(await band.find({ type: "Link" })).toBeDefined();
+  await band.unmount();
 });
