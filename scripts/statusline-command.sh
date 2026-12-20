@@ -10,6 +10,12 @@
 # Nerd Font icons: set NERD_FONT=1 to enable glyphs, anything else disables them
 NERD_FONT="${NERD_FONT:-1}"
 
+# why: bash decodes $'\U...' only under a UTF-8 locale; cloud sessions start in C/POSIX and print the escape text
+case "${LC_ALL:-${LC_CTYPE:-$LANG}}" in
+*[Uu][Tt][Ff]-8* | *[Uu][Tt][Ff]8*) ;;
+*) export LC_ALL=C.UTF-8 ;;
+esac
+
 if [ "$NERD_FONT" = "1" ]; then
     ICON_PYTHON=$'\U0000E73C'
     ICON_GO=$'\U0000E627'
