@@ -9,11 +9,11 @@ package = false
 
 [dependency-groups]
 dev = [
-    "fonttools==4.55.3",
-    "mypy>=2.4.0",
-    "pylint>=4.1.2",
+    "fonttools==4.69.1",
+    "mypy>=2.5.0",
+    "pylint>=4.2.0",
     "pytest>=9.2.0",
-    "ruff>=0.17.0",
+    "ruff>=0.17.7",
     "textual>=0.80",
     "types-pyyaml>=6.0.12.20260906",
 ]
