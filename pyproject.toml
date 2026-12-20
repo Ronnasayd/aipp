@@ -9,7 +9,7 @@ package = false
 
 [dependency-groups]
 dev = [
-    "fonttools==4.55.3",
+    "fonttools==4.60.2",
     "mypy>=2.4.0",
     "pylint>=4.1.2",
     "pytest>=9.2.0",
