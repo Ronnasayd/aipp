@@ -9,6 +9,7 @@ package = false
 
 [dependency-groups]
 dev = [
+    "fonttools==4.55.3",
     "mypy>=2.4.0",
     "pylint>=4.1.2",
     "pytest>=9.2.0",
@@ -23,3 +24,8 @@ pythonpath = ["scripts", "hooks/scripts", "lefthook/scripts"]
 
 [tool.mypy]
 mypy_path = ["scripts", "hooks/scripts", "lefthook/scripts"]
+
+# why: fontTools ships no py.typed; analyze its source instead of skipping it.
+[[tool.mypy.overrides]]
+module = ["fontTools.*"]
+follow_untyped_imports = true

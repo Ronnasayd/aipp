@@ -1,0 +1,6 @@
+{
+  "name": "statusline-band",
+  "version": "0.1.0",
+  "description": "Draws the statusline-command.sh output above the prompt, links kept, on every surface",
+  "types": "./types/index.d.ts"
+}
