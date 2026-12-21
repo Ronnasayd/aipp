@@ -537,3 +537,27 @@ def test_spec_line_shows_unfinished_spec_hint(tmp_path):
     plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(tmp_path, {}))
     assert "feat-x: plan.md awaits user approval" in plain
     assert "feat-done" not in plain
+
+
+@pytest.mark.parametrize("inside_orig, expected", [(True, "ON"), (False, "OFF")])
+def test_caveman_flag_symlink_follows_ccd_original_dir(
+    tmp_path, monkeypatch, inside_orig, expected
+):
+    """A ccd-style symlinked flag counts only when it resolves into the original dir.
+
+    Args:
+        tmp_path (Path): Directory used as cwd and fake config parent.
+        monkeypatch (pytest.MonkeyPatch): Sets CLAUDE_CONFIG_DIR_ORIG.
+        inside_orig (bool): Whether the link target lives in the original dir.
+        expected (str): ON/OFF state expected in the tools log.
+    """
+    orig = tmp_path / "orig"
+    target_dir = orig if inside_orig else tmp_path / "elsewhere"
+    target_dir.mkdir()
+    (target_dir / ".caveman-active").write_text("full\n")
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / ".caveman-active").symlink_to(target_dir / ".caveman-active")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR_ORIG", str(orig))
+    run_statusline(tmp_path, {})
+    log = (tmp_path / "home/.cache/claude/logs/tools.log").read_text()
+    assert f"caveman    : {expected}" in log

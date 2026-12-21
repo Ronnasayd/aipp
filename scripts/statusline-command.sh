@@ -345,10 +345,18 @@ else
     ragrat_up=0; ragrat_dot="${C_RED}●${RESET}"
 fi
 
+# why: ccd symlinks every config entry back to the original dir; accept a link only when it lands there
+# hazard: a link pointing anywhere else is still refused, so the flag cannot read an arbitrary file
+config_flag_ok() {
+    [ -f "$1" ] || return 1
+    [ -L "$1" ] || return 0
+    [ "$(dirname "$(realpath "$1")")" = "$(realpath "${CLAUDE_CONFIG_DIR_ORIG:-$config_dir}")" ]
+}
+
 caveman_up=0
 CAVEMAN_FLAG="${config_dir}/.caveman-active"
 caveman_mode_detail="off"
-if [ -f "$CAVEMAN_FLAG" ] && [ ! -L "$CAVEMAN_FLAG" ]; then
+if config_flag_ok "$CAVEMAN_FLAG"; then
     CAVEMAN_MODE=$(head -c 64 "$CAVEMAN_FLAG" 2>/dev/null | tr -d '\n\r' | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')
     if [ -n "$CAVEMAN_MODE" ] && [ "$CAVEMAN_MODE" != "off" ]; then
         caveman_up=1
@@ -364,7 +372,7 @@ fi
 ponytail_up=0
 PONYTAIL_FLAG="${config_dir}/.ponytail-active"
 ponytail_mode_detail="off"
-if [ -f "$PONYTAIL_FLAG" ] && [ ! -L "$PONYTAIL_FLAG" ]; then
+if config_flag_ok "$PONYTAIL_FLAG"; then
     PONYTAIL_MODE=$(head -c 64 "$PONYTAIL_FLAG" 2>/dev/null | tr -d '\n\r' | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')
     if [ -n "$PONYTAIL_MODE" ] && [ "$PONYTAIL_MODE" != "off" ]; then
         ponytail_up=1
