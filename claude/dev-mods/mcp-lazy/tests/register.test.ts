@@ -9,7 +9,7 @@ const SERVERS = [
 
 // why: every tool test needs the same host: the engine's server list, the person's answer
 // and a record of what the mod asked to connect.
-function host(on: any, answer: string | Error) {
+function host(on: any, answer: string | Error, refusal?: object) {
   const connected: string[] = [];
   on("state.get", () => ({ value: { value: SERVERS, version: 1 } }));
   // why: $.ui.ask is a tool.call of AskUserQuestion; a dismissed dialog is a refused call.
@@ -26,7 +26,10 @@ function host(on: any, answer: string | Error) {
   on("mcp.connect", (_: any, e: any) => {
     connected.push(e.server);
     return {
-      value: { isConnected: true, server: `plugin:mcp-lazy:${e.server}` }
+      value: refusal ?? {
+        isConnected: true,
+        server: `plugin:mcp-lazy:${e.server}`
+      }
     };
   });
   return connected;
@@ -50,6 +53,18 @@ test("a confirmed server connects", async ($, on) => {
   const r = await $.tool.run({ tool: TOOL, server: "aipp:github" } as any);
   expect(connected).toEqual(["aipp:github"]);
   expect(resultText(r)).toContain("mcp__plugin_mcp-lazy_aipp_github__");
+});
+
+test("a refused connect denies with its reason", async ($, on) => {
+  host(on, "Sim", {
+    isConnected: false,
+    reason: "disabled",
+    message: "turned off"
+  });
+  const r: any = await $.tool.run({ tool: TOOL, server: "aipp:github" } as any);
+  expect(r.deny).toContain(
+    "aipp:github did not connect (disabled): turned off"
+  );
 });
 
 for (const answer of ["Não", new Error("dismissed")])
