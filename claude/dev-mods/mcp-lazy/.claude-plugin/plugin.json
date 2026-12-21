@@ -1,0 +1,5 @@
+{
+  "name": "mcp-lazy",
+  "version": "0.1.0",
+  "description": "Holds aipp MCP servers at start; the agent turns on one disabled in /mcp, after the user confirms"
+}
