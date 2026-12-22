@@ -4,7 +4,7 @@ Catch gaps in `spec.md` before `design.md` and `tasks.md` inherit them. Always r
 
 ## When
 
-`/tlc-spec-driven` wrote `spec.md` and `validate_spec.py` exits clean → run this pass → then `/tlc-spec-driven` presents the spec for approval. Never after approval (a fix would void the `**Approved**:` line). Design/Tasks skipped by auto-sizing → still run it.
+`/tlc-spec-driven` wrote `spec.md` and `validate_spec.py` exits clean → run this pass → then `/tlc-spec-driven` presents the spec for approval. Never after approval (a fix that changes a criterion would have to go back to the user). Design/Tasks skipped by auto-sizing → still run it.
 
 ## Dispatch
 

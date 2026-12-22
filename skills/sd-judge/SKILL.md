@@ -16,7 +16,7 @@ Runs inline (needs conversation; grilling output = input). Track steps with `Tas
 
 ## Steps
 
-1. **Input.** `$ARGUMENTS` = problem. Empty → problem + decisions settled in conversation. Neither → ask via `AskUserQuestion`, stop.
+1. **Input.** `$ARGUMENTS` = problem. Empty → problem + decisions settled in conversation. Neither → ask via `AskUserQuestion`, then continue with the answer; no answer → stop.
 2. **Ground in code.** Codebase = truth. Locate files/modules/callers the change reaches (rag-rat `impact_surface`/`find_callers`, grep). Count files, components, new dependencies. Never guess counts; cite `path:line`.
 3. **Classify.** Criteria = `tlc-spec-driven` Auto-Sizing table + implicit-requirement dimensions ([SKILL.md](../tech-leads-club/tlc-spec-driven/SKILL.md) "Auto-Sizing"). Read there, never copy here.
 
@@ -31,7 +31,7 @@ Runs inline (needs conversation; grilling output = input). Track steps with `Tas
    - Floor hit (implicit requirement or one-way door) → `/sd-lean-planning <feature>` → `/sd-lean-execute`: proof-backed checks, Verifier, `validate_verification.py` gate.
 
    Floors (raise, never lower):
-   - Any implicit-requirement dimension (persistence/state, external calls, auth, payments, concurrency, state transitions) → ≥ MEDIUM.
+   - Change adds or alters behavior in any implicit-requirement dimension (persistence/state, external calls, auth, payments, concurrency, state transitions) → ≥ MEDIUM. Editing code near one without changing that behavior is not a hit.
    - One-way door (schema, persisted data, public API, protocol, config contract, data migration) → ≥ MEDIUM.
    - Open ambiguity or new domain → COMPLEX. Ambiguity that would change the verdict and was not grilled → recommend `/sd-grilling` first, stop.
    - Between two levels → higher.
