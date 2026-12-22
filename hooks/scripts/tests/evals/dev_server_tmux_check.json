@@ -48,6 +48,23 @@
         "tool_input": { "command": "echo invite the team" }
       },
       "expect_output": false
+    },
+    {
+      "name": "deny_reason_does_not_offer_background",
+      "input": {
+        "tool_name": "Bash",
+        "tool_input": { "command": "npm run dev", "run_in_background": true }
+      },
+      "expect_output": true,
+      "expect_pattern": "running this in the background is denied too"
+    },
+    {
+      "name": "suggested_tmux_command_allowed",
+      "input": {
+        "tool_name": "Bash",
+        "tool_input": { "command": "tmux new-session -d -s web 'npm run dev'" }
+      },
+      "expect_output": false
     }
   ]
 }

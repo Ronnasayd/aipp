@@ -201,6 +201,8 @@ def in_multiplexer() -> str | None:
 
 def main() -> None:
     """Read the PreToolUse payload from stdin and deny non-tmux dev servers."""
+    # why: every standalone hook opens with this same stdin guard
+    # pylint: disable=duplicate-code
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, EOFError) as e:
@@ -225,9 +227,10 @@ def main() -> None:
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": (
-                "Dev server commands should run inside tmux or screen to "
-                "prevent orphaned processes. Start a tmux session first or "
-                "run the command in the background."
+                "Dev server commands must run inside tmux or screen to "
+                "prevent orphaned processes; running this in the background is "
+                "denied too. Start it detached, with the command quoted: "
+                "`tmux new-session -d -s <name> '<command>'`."
             ),
         }
     }

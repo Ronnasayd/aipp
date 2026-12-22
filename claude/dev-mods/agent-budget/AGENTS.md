@@ -17,12 +17,18 @@ Admits each `Agent` tool call by a cost budget instead of a flat count.
 | --- | --- | --- |
 | `AGENT_BUDGET_MAX` | `128` | Total weight allowed at once |
 
+## Why the default holds one Opus agent
+
+The owner chose to keep the cost limit over Opus parallelism: at 128, one Opus agent runs at a time
+(`high` = 128, `medium` = 71.64). Parallel work fits with cheaper models or effort, e.g. two Sonnet `high`.
+
 ## Why it refuses instead of queueing
 
 Measured on Claude Code 2.1.332: a `tool.call` hook on `Agent` gets 10 s of own time
 (`next.budget.ms` = 10000), so a queue of minutes cannot be held in the hook. Over budget,
 the call is denied at once, with no wait; the deny text tells the model how much is used
-so it retries after an agent ends.
+so it retries after an agent ends. If the check itself fails, the deny text carries the cause
+and asks for one retry only.
 
 ## Tests
 

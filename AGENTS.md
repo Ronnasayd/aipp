@@ -99,7 +99,7 @@ cd src && uv run skill-loader-mcp    # skill-loader MCP server
 
 - Domain vocabulary: `GLOSSARY.md` (or `GLOSSARY-MAP.md`) exists → read before naming things, use its terms exactly. Term resolved/changed with user, or term conflicts with glossary → update via `domain-modeling` skill. No glossary yet → create it only once first term agreed with user, never from agent inference alone. Glossary holds terms only.
 
-- Sub-agent (cold start, own context) → use when self-contained (clear input, concise output, intermediate work not needed in main), e.g. research-heavy (≥10 files), large output (logs, test runs), ≥3 independent pieces (spawn parallel, one message), fresh-eyes review. Not for small tasks, dependent steps, same-file parallel edits, or work needing agents to coordinate. Standing user authorization only when met; goal: small main context.
+- Sub-agent (cold start, own context) → use when self-contained (clear input, concise output, intermediate work not needed in main), e.g. research-heavy (≥10 files), large output (logs, test runs), ≥3 independent pieces (spawn parallel, one message; `agent-budget` caps cost: use cheaper model/effort, denied → wait), fresh-eyes review. Not for small tasks, dependent steps, same-file parallel edits, or work needing agents to coordinate. Standing user authorization only when met; goal: small main context.
 
 - Sub-agent brief: narrow scope, return shape named (findings `path:line`, no raw dumps); reviewer gets no author rationale; read-only unless implementer. Prefer existing role agent; custom agent description = trigger conditions, not capability.
 

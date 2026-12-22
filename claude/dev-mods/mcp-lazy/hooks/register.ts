@@ -95,5 +95,7 @@ export const register: Register = (on) => {
           `${server} is on as "${r.server}"; its tools are mcp__${r.server.replace(/[^A-Za-z0-9_-]/g, "_")}__*.`
         )
       : { deny: `${server} did not connect (${r.reason}): ${r.message}` };
-  }).catch(() => ({ deny: "mcp-lazy: mcp_enable failed." }));
+  }).catch((_$, _e, next) => ({
+    deny: `mcp-lazy: mcp_enable failed (${next.error.kind}): ${next.error.message ?? "no detail"}`
+  }));
 };
