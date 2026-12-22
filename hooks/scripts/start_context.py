@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Inject project context (config files, ports, disabled MCPs) at session start."""
+"""Inject project context (config files, ports) at session start."""
 
 import json
 import os
@@ -307,32 +307,6 @@ def available_binaries() -> str:
     return "## Available CLI binaries\n\n" + ", ".join(f"`{name}`" for name in found)
 
 
-def disabled_mcp_servers() -> str:
-    """Render a markdown section listing MCP servers disabled for this project.
-
-    Returns:
-        Markdown section listing disabled MCP server names, or "" if none.
-    """
-    ai_project_dir = os.environ.get("AI_PROJECT_DIR")
-    if not ai_project_dir:
-        return ""
-    claude_json_path = os.path.join(os.path.expanduser("~"), ".claude.json")
-    if not os.path.exists(claude_json_path):
-        return ""
-    with open(claude_json_path, encoding="utf-8") as f:
-        config = json.load(f)
-    servers = (
-        config.get("projects", {}).get(ai_project_dir, {}).get("disabledMcpServers", [])
-    )
-    if not servers:
-        return ""
-    return (
-        "## Disabled MCP servers\n\n"
-        + "\n".join(f"- `{name}`" for name in servers)
-        + "\n\nIf you need to use a disabled MCP, request it from the user.\n"
-    )
-
-
 def extra_allowed_paths() -> str:
     """Render a markdown section listing PROTECT_FILES_EXTRA_ALLOWED patterns.
 
@@ -450,7 +424,6 @@ def optional_sections(payload: dict) -> str:
         package_json(payload),
         find_config_files(payload),
         project_ports(payload),
-        disabled_mcp_servers(),
         extra_allowed_paths(),
         docker_containers(),
         available_binaries(),

@@ -58,6 +58,20 @@ export const register: Register = (on) => {
     return next(e);
   });
 
+  // why: mcp_enable is deferred, so without this the agent sees only the tool's name,
+  // not which servers it can turn on. The engine asks again after /clear and a compaction.
+  on("prompt.context", async ($, e, next) => {
+    const servers = await disabledServers($);
+    if (!servers.length) return next(e);
+    const block = {
+      name: "disabledMcpServers",
+      text:
+        `MCP servers turned off in /mcp: ${servers.join(", ")}. ` +
+        "When the task needs one, load mcp__mcp-lazy__mcp_enable with ToolSearch and call it with that server; it asks the user to confirm."
+    };
+    return next({ ...e, blocks: [...e.blocks, block] });
+  }).catch(($, e, next) => next(e));
+
   on("tool.run", { tool: "mcp__mcp-lazy__mcp_enable" }, async ($, e) => {
     const server = (e as { server?: string }).server?.trim();
     const available = await disabledServers($);

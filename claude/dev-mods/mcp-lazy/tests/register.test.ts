@@ -83,3 +83,30 @@ test("a server not disabled is never connected", async ($, on) => {
   await $.tool.run({ tool: TOOL, server: "aipp:mcp-manager" } as any);
   expect(connected).toEqual([]);
 });
+
+const DATE = { name: "currentDate", text: "today" };
+
+test("the context names the disabled servers and the tool that turns them on", async ($, on) => {
+  host(on, "Sim");
+  on("prompt.context", (_: any, e: any) => ({ blocks: e.blocks }));
+  const { blocks } = await $.prompt.context({ blocks: [DATE] } as any);
+  expect(blocks.length).toBe(2);
+  expect(blocks[0]).toEqual(DATE);
+  const added = blocks[1]!;
+  expect(added.name).toBe("disabledMcpServers");
+  expect(added.text).toContain("aipp:github");
+  expect(added.text).toContain(TOOL);
+  expect(added.text).not.toContain("mcp-manager");
+  expect(added.text).not.toContain("rag-rat");
+});
+
+for (const [name, answer] of [
+  ["no disabled server", () => ({ value: { value: [], version: 1 } })],
+  ["an unreadable server list", () => ({ deny: "no state" })]
+] as const)
+  test(`${name} leaves the context as it was`, async ($, on) => {
+    on("state.get", answer as any);
+    on("prompt.context", (_: any, e: any) => ({ blocks: e.blocks }));
+    const { blocks } = await $.prompt.context({ blocks: [DATE] } as any);
+    expect(blocks).toEqual([DATE]);
+  });
