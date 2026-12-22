@@ -500,35 +500,105 @@ def emit(hook_event_name: str, additional_context: str) -> None:
     sys.exit(0)
 
 
+CODE_SPAN = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
+AGENTS_IMPORT = re.compile(r"(?<!\S)@(?:\./)?AGENTS\.md(?!\S)")
+
+
+def read_text_or_empty(path: str) -> str:
+    """Read a UTF-8 text file.
+
+    Args:
+        path: File to read.
+
+    Returns:
+        File content, or "" when the file does not exist.
+    """
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
+def claude_md_loads_rules(cwd: str, rules: str) -> bool:
+    """Tell whether Claude Code already loads the rules through CLAUDE.md.
+
+    Args:
+        cwd: Project root.
+        rules: Agent rules without frontmatter.
+
+    Returns:
+        True when CLAUDE.md imports AGENTS.md and AGENTS.md holds the rules.
+    """
+    # why: Claude Code ignores imports written inside code spans and fences
+    claude_md = CODE_SPAN.sub("", read_text_or_empty(os.path.join(cwd, "CLAUDE.md")))
+    if not AGENTS_IMPORT.search(claude_md):
+        return False
+    heading = rules.strip().split("\n", 1)[0]
+    agents_md = read_text_or_empty(os.path.join(cwd, "AGENTS.md"))
+    return heading in agents_md.splitlines()
+
+
+def is_full_emit(payload: dict, hook_event_name: str, namespace: str) -> bool:
+    """Count prompts and tell whether this event sends the full text.
+
+    Args:
+        payload: Hook payload with the session id.
+        hook_event_name: Event being answered.
+        namespace: Counter name, one per hook entry.
+
+    Returns:
+        True on every event but UserPromptSubmit, where only each
+        CONTEXT_EMIT_EVERY-th prompt counts.
+    """
+    if hook_event_name != "UserPromptSubmit":
+        return True
+    cwd = project_dir(payload)
+    session_id = get_session_id_short(get_by_key(payload, "session_id") or "")
+    count = read_loop_count(cwd, namespace, session_id) + 1
+    bump_loop_count(cwd, namespace, session_id, count)
+    return count % CONTEXT_EMIT_EVERY == 0
+
+
+def emit_rules(payload: dict, hook_event_name: str) -> None:
+    """Send the agent rules when CLAUDE.md does not load them, then exit.
+
+    Args:
+        payload: Hook payload containing the project `cwd`.
+        hook_event_name: Event being answered.
+    """
+    cwd = project_dir(payload)
+    path = os.path.join(cwd, ".claude/instructions/agent.instructions.md")
+    rules = strip_frontmatter(read_text_or_empty(path))
+    if not rules.strip() or claude_md_loads_rules(cwd, rules):
+        sys.exit(0)
+    if not is_full_emit(payload, hook_event_name, "start-context-rules-calls"):
+        sys.exit(0)
+    emit(hook_event_name, minify_markdown(f"# {PRECEDENCE_NOTICE}\n\n{rules}"))
+
+
 def main() -> None:
-    """Assemble session-start context sections and emit the hook output."""
+    """Emit the project context or, with `--rules`, the agent rules.
+
+    why: Claude Code cuts each hook output above 10,000 characters to a
+    2,000-character preview, and the rules nearly fill one output alone.
+    """
     try:
         payload = json.load(sys.stdin)
     except json.JSONDecodeError:
         sys.exit(0)  # erro no parse não bloqueia nada
 
-    cwd = project_dir(payload)
-
     hook_event_name = get_by_key(payload, "hook_event_name") or "SessionStart"
 
-    if hook_event_name == "UserPromptSubmit":
-        session_id = get_session_id_short(get_by_key(payload, "session_id") or "")
+    if "--rules" in sys.argv[1:]:
+        emit_rules(payload, hook_event_name)
 
-        count = read_loop_count(cwd, "start-context-calls", session_id) + 1
-        bump_loop_count(cwd, "start-context-calls", session_id, count)
-        if count % CONTEXT_EMIT_EVERY != 0:
-            # why: plugins re-inject rules every prompt; recency would outrank AGENTS.md
-            emit(hook_event_name, PRECEDENCE_NOTICE)
-
-    with open(
-        os.path.join(cwd, ".claude/instructions/agent.instructions.md"),
-        encoding="utf-8",
-    ) as f:
-        agent_instructions = strip_frontmatter(f.read())
+    if not is_full_emit(payload, hook_event_name, "start-context-calls"):
+        # why: plugins re-inject rules every prompt; recency would outrank AGENTS.md
+        emit(hook_event_name, PRECEDENCE_NOTICE)
 
     additional_context = (
-        f"# {PRECEDENCE_NOTICE}\n\n{agent_instructions}\n\n"
-        f"{documentation_lang()}\n\n{communication_lang()}"
+        f"# {PRECEDENCE_NOTICE}\n\n{documentation_lang()}\n\n{communication_lang()}"
     )
     additional_context += optional_sections(payload)
     emit(hook_event_name, minify_markdown(additional_context))

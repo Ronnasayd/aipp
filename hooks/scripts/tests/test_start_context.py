@@ -160,8 +160,8 @@ def test_main_emits_instructions_without_frontmatter(
         "---\ndescription: hidden-meta\n---\n# Rules\n\nkeep-this-body\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(start_context, "optional_sections", lambda _payload: "")
     payload = {"cwd": str(tmp_path), "hook_event_name": "SessionStart"}
+    monkeypatch.setattr("sys.argv", ["start_context.py", "--rules"])
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
 
     try:
@@ -180,6 +180,7 @@ def run_main(
     tmp_path: Path,
     capsys: pytest.CaptureFixture,
     event: str,
+    *args: str,
 ) -> str:
     """Run main() on a tmp project and return its additionalContext."""
     instructions = tmp_path / ".claude/instructions"
@@ -189,6 +190,7 @@ def run_main(
     )
     monkeypatch.setattr(start_context, "optional_sections", lambda _payload: "")
     payload = {"cwd": str(tmp_path), "hook_event_name": event, "session_id": "s1"}
+    monkeypatch.setattr("sys.argv", ["start_context.py", *args])
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
     try:
         start_context.main()
@@ -203,7 +205,7 @@ def test_session_start_puts_precedence_before_rules(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
 ) -> None:
     """AGENTS.md precedence is stated before the rules it ranks."""
-    context = run_main(monkeypatch, tmp_path, capsys, "SessionStart")
+    context = run_main(monkeypatch, tmp_path, capsys, "SessionStart", "--rules")
     assert "AGENTS.md" in context
     assert context.index("override") < context.index("rule-body")
 
@@ -316,3 +318,157 @@ def test_config_glob_lists_root_files_only(tmp_path: Path) -> None:
 
     assert "`app.config.json`" in text
     assert "nested.config.json" not in text
+
+
+HOOK_OUTPUT_LIMIT = 10_000
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def run_hook(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
+    cwd: Path,
+    *args: str,
+    event: str = "SessionStart",
+) -> str:
+    """Run main() with CLI args and return its additionalContext, "" if silent."""
+    payload = {"cwd": str(cwd), "hook_event_name": event, "session_id": "s1"}
+    monkeypatch.setattr("sys.argv", ["start_context.py", *args])
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+    with pytest.raises(SystemExit) as exit_info:
+        start_context.main()
+    assert not exit_info.value.code
+    out = capsys.readouterr().out
+    return (
+        json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        if out.strip()
+        else ""
+    )
+
+
+def write_project(
+    root: Path, claude_md: str | None, agents_md: str | None, rules: str = "rule-body"
+) -> None:
+    """Create a linked project with the given instruction files."""
+    instructions = root / ".claude/instructions"
+    instructions.mkdir(parents=True)
+    (instructions / "agent.instructions.md").write_text(
+        f"---\ndescription: x\n---\n\n## Mandatory rules\n\n{rules}\n",
+        encoding="utf-8",
+    )
+    for name, text in (("CLAUDE.md", claude_md), ("AGENTS.md", agents_md)):
+        if text is not None:
+            (root / name).write_text(text, encoding="utf-8")
+
+
+AGENTS_WITH_RULES = "# Project\n\n## Mandatory rules\n\nrule-body\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "sent"),
+    [
+        (("# I\n\n@AGENTS.md\n", AGENTS_WITH_RULES), False),
+        (("# I\n\n@./AGENTS.md\n", AGENTS_WITH_RULES), False),
+        ((None, AGENTS_WITH_RULES), True),
+        (("Read [`AGENTS.md`](AGENTS.md).\n", AGENTS_WITH_RULES), True),
+        (("Use `@AGENTS.md` here\n", AGENTS_WITH_RULES), True),
+        (("```\n@AGENTS.md\n```\n", AGENTS_WITH_RULES), True),
+        (("@AGENTS.md.bak\n", AGENTS_WITH_RULES), True),
+        (("mail me@AGENTS.md\n", AGENTS_WITH_RULES), True),
+        (("@AGENTS.md\n", "# Project only\n"), True),
+        (("@AGENTS.md\n", None), True),
+    ],
+)
+def test_rules_hook_sends_rules_only_when_claude_md_does_not_load_them(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+    files: tuple[str | None, str | None],
+    sent: bool,
+) -> None:
+    """A CLAUDE.md that imports the rules silences the hook; any other sends them."""
+    write_project(tmp_path, *files)
+    context = run_hook(monkeypatch, capsys, tmp_path, "--rules")
+    assert ("rule-body" in context) is sent
+    assert bool(context) is sent
+
+
+def test_rules_hook_is_silent_without_instructions_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    """A project that disabled agent.instructions.md gets no rules and no error."""
+    assert run_hook(monkeypatch, capsys, tmp_path, "--rules") == ""
+
+
+def test_context_hook_never_carries_the_rules(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    """Rules and project context use separate outputs, so each has its own limit."""
+    write_project(tmp_path, None, None)
+    monkeypatch.setattr(start_context, "optional_sections", lambda _p: "\n\nextra")
+    context = run_hook(monkeypatch, capsys, tmp_path)
+    assert "rule-body" not in context
+    assert context.startswith(f"# {start_context.PRECEDENCE_NOTICE}")
+    assert "MANDATORY: Communicate" in context and "extra" in context
+
+
+def test_prompt_submit_resends_rules_on_cycle_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture
+) -> None:
+    """The rules hook counts prompts on its own and repeats every fifth one."""
+    write_project(tmp_path, None, None)
+    counts: dict[str, int] = {}
+    monkeypatch.setattr(
+        start_context, "read_loop_count", lambda _c, name, _s: counts.get(name, 0)
+    )
+    monkeypatch.setattr(
+        start_context,
+        "bump_loop_count",
+        lambda _c, name, _s, count: counts.update({name: count}),
+    )
+    monkeypatch.setattr(start_context, "optional_sections", lambda _p: "")
+    sent = []
+    for _ in range(5):
+        run_hook(monkeypatch, capsys, tmp_path, event="UserPromptSubmit")
+        sent.append(
+            run_hook(monkeypatch, capsys, tmp_path, "--rules", event="UserPromptSubmit")
+        )
+    assert [bool(s) for s in sent] == [False, False, False, False, True]
+    assert "rule-body" in sent[-1]
+    assert counts == {"start-context-calls": 5, "start-context-rules-calls": 5}
+
+
+@pytest.mark.parametrize("args", [("--rules",), ()])
+def test_hook_output_fits_claude_code_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture,
+    args: tuple[str, ...],
+) -> None:
+    """Over 10,000 characters Claude Code keeps only a 2,000-character preview."""
+    instructions = tmp_path / ".claude/instructions"
+    instructions.mkdir(parents=True)
+    source = REPO_ROOT / "instructions/agent.instructions.md"
+    (instructions / source.name).write_text(
+        source.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    monkeypatch.setenv("AIPP_AUTONOMOUS", "1")
+    context = run_hook(monkeypatch, capsys, tmp_path, *args)
+    assert context
+    assert len(context) <= HOOK_OUTPUT_LIMIT, (
+        f"{len(context)} characters: shorten instructions/agent.instructions.md "
+        "or the start_context.py sections"
+    )
+
+
+def test_settings_register_both_outputs_on_both_events() -> None:
+    """Each event runs the context output and the rules output."""
+    settings = json.loads((REPO_ROOT / "claude/settings.json").read_text("utf-8"))
+    for event in ("SessionStart", "UserPromptSubmit"):
+        commands = [
+            hook["command"]
+            for group in settings["hooks"][event]
+            for hook in group["hooks"]
+            if "start_context.py" in hook["command"]
+        ]
+        assert sorted(c.endswith(" --rules") for c in commands) == [False, True]

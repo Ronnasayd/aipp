@@ -369,3 +369,27 @@ def test_codex_install_sets_up_fresh_project(tmp_path):
     hooks = json.loads((local / ".codex" / "hooks.json").read_text())
     assert "PreToolUse" in hooks["hooks"]
     assert (local / ".codex" / "skills" / "aipp-guide" / "SKILL.md").exists()
+
+
+def _claude_md_block() -> str:
+    text = (SCRIPTS / "claude.install.sh").read_text(encoding="utf-8")
+    start = text.index('if [[ "${CLAUDE_INSTALL_SKIP_CLAUDE_MD:-}"')
+    return text[start : text.index("\nfi\n", start) + 4]
+
+
+@pytest.mark.parametrize(("skip", "written"), [("", True), ("0", True), ("1", False)])
+def test_claude_md_imports_agents_md_unless_skipped(tmp_path, skip, written):
+    result = subprocess.run(
+        ["bash", "-c", _claude_md_block()],
+        env={"LOCAL": str(tmp_path), "CLAUDE_INSTALL_SKIP_CLAUDE_MD": skip},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    claude_md = tmp_path / "CLAUDE.md"
+    assert claude_md.exists() is written
+    if written:
+        assert "@AGENTS.md" in claude_md.read_text(encoding="utf-8").splitlines()
+        repo_copy = (SCRIPTS.parent / "CLAUDE.md").read_text(encoding="utf-8")
+        assert claude_md.read_text(encoding="utf-8").strip() == repo_copy.strip()

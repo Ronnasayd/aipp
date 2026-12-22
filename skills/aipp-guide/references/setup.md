@@ -18,7 +18,7 @@ Re-run `aipp --claude` whenever the enabled set or the toolkit changes. To updat
 What linking does in the project:
 
 - Symlinks skills, commands, agents and hooks into `.claude/`, then removes the disabled ones.
-- Overwrites `CLAUDE.md` and rewrites the auto-generated block of `AGENTS.md` from the enabled instructions. `CLAUDE_INSTALL_SKIP_CLAUDE_MD=1` and `CLAUDE_INSTALL_SKIP_AUTO_CONTEXT=1` skip these.
+- Overwrites `CLAUDE.md` and rewrites the auto-generated block of `AGENTS.md` from the enabled instructions. `CLAUDE_INSTALL_SKIP_CLAUDE_MD=1` and `CLAUDE_INSTALL_SKIP_AUTO_CONTEXT=1` skip these. `CLAUDE.md` imports `AGENTS.md`; when that import is missing, a hook (`start_context.py --rules`) sends the agent rules instead.
 - Links `.mcp.json` and `lefthook.yml`, or merges into them when the project has its own regular file, then runs `lefthook install`. `SKIP_MCP_MERGE=1` leaves an existing `.mcp.json` untouched.
 - Writes `.tlc/harness/config.json` and `.claude/settings.local.json`. The latter gets the env keys `CLAUDE_PROJECT_DIR`, `AI_PROJECT_ROOT_DIR`, `PROTECT_FILES_EXTRA_ALLOWED` and, with `--auto`, `AIPP_AUTONOMOUS`.
 - Runs `rtk init -g` when `rtk` is on `PATH`.
