@@ -1,5 +1,4 @@
 ---
-model: sonnet
 disable-model-invocation: true
 ---
 

@@ -552,3 +552,18 @@ def test_hook_replay_skips_backend(
     assert first
     assert run_hook(monkeypatch, capsys, QUESTION) == first
     assert len(seen) == 1
+
+
+def test_subagent_stop_skips_reminder_and_backend(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A subagent cannot ask the user, so it never gets the reminder.
+
+    Args:
+        capsys: pytest fixture that captures stdout/stderr.
+        monkeypatch: pytest fixture that patches env, attributes and stdin.
+    """
+    seen = serve(monkeypatch, clef_reply(0.98))
+    extra = {"hook_event_name": "SubagentStop"}
+    assert run_hook(monkeypatch, capsys, QUESTION, extra) == ""
+    assert not seen

@@ -29,6 +29,8 @@ logger = get_hooks_logger("ContextRefs")
 MAX_STDIN = 1024 * 1024
 CONFIG_FILE = ".claude/context-refs.json"
 DEFAULT_REPEAT_EVERY = 10
+# why: Claude Code cuts a hook output above 10,000 characters to a short preview
+MAX_CONTEXT_CHARS = 9_500
 GIT_CACHE_ROOT = Path("/tmp/context_refs_git_cache")  # noqa: S108
 CACHE_DIR = Path("/tmp/context_refs_cache")  # noqa: S108
 REFS_DIR = Path("/tmp/context_refs")  # noqa: S108
@@ -382,10 +384,29 @@ def _build_files(
 
 
 _INSTRUCTIONS = (
-    "MANDATORY: before this edit/write proceeds, you MUST read each rule file "
-    "at `location` below (matched by file type) and apply its rules to the "
-    "content you are about to write."
+    "These rule files apply to the file this Edit/Write call targets (matched by "
+    "file type). Check the change against them and fix what does not comply. "
+    "`content` is the whole file; read `location` only for an entry without it."
 )
+
+
+def _fit_context(files: list[dict]) -> str:
+    """Serialize the entries, dropping the largest contents until they fit.
+
+    Args:
+        files: File entries built by _build_files; contents may be removed.
+
+    Returns:
+        The additionalContext JSON text.
+    """
+    context = minify_json({"instructions": _INSTRUCTIONS, "files": files})
+    embedded = sorted(
+        (f for f in files if "content" in f), key=lambda f: len(f["content"])
+    )
+    while embedded and len(context) > MAX_CONTEXT_CHARS:
+        del embedded.pop()["content"]
+        context = minify_json({"instructions": _INSTRUCTIONS, "files": files})
+    return context
 
 
 def _emit_files(files: list[dict]) -> None:
@@ -400,9 +421,7 @@ def _emit_files(files: list[dict]) -> None:
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
-                "additionalContext": minify_json(
-                    {"instructions": _INSTRUCTIONS, "files": files}
-                ),
+                "additionalContext": _fit_context(files),
             }
         }
     )

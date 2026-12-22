@@ -24,6 +24,7 @@ if script_dir not in sys.path:
 from secret_scan import scan_content_for_secrets  # noqa: E402
 from utils import (  # noqa: E402
     HOOK_LOGS_DIR,
+    autonomous_mode,
     get_by_key,
     get_hooks_logger,
     split_on_operators,
@@ -1839,11 +1840,16 @@ def deny(file_path: str, pattern: str, source: str) -> None:
         # why: agents retried variations of the same command when the reason
         # was just "outside_project"; naming the resolved path exposes
         # symlinks and points at the real fix.
+        fix = (
+            "nobody can allow it during this run, so report it as BLOCKED if the "
+            "task needs it (PROTECT_FILES_EXTRA_ALLOWED, exported before launch)."
+            if autonomous_mode()
+            else "if access is intended, ask the user to add it to "
+            "PROTECT_FILES_EXTRA_ALLOWED (exported before launching Claude Code)."
+        )
         reason = (
             f"outside_project: path resolves to {resolved}, outside "
-            f"{CLAUDE_PROJECT_DIR}. Do not retry variations; if access is "
-            "intended, ask the user to add it to PROTECT_FILES_EXTRA_ALLOWED "
-            "(exported before launching Claude Code)."
+            f"{CLAUDE_PROJECT_DIR}. Do not retry variations; {fix}"
         )
     else:
         reason = f"matches protected pattern '{pattern}'"

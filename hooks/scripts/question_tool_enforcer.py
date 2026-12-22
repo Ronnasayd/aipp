@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Stop / SubagentStop hook.
+"""Stop hook (a no-op on SubagentStop: subagents cannot ask the user).
 
 If the last assistant message contains '?' and a typed decision confirms it
 asks the user something, remind the agent to use an interactive question tool.
@@ -8,8 +8,8 @@ When the decision is unavailable, the '?' alone triggers the reminder.
 
 import json
 import os
-import sys
 from pathlib import Path
+import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from utils import (  # pylint: disable=wrong-import-position
@@ -118,6 +118,8 @@ def main() -> None:
         LOG.debug("Skipping: AIPP_AUTONOMOUS=1, no human to ask")
         sys.exit(0)
 
+    # why: every standalone hook opens with this same stdin guard
+    # pylint: disable=duplicate-code
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, EOFError) as e:
@@ -135,6 +137,10 @@ def main() -> None:
         sys.exit(0)
 
     event = get_by_key(payload, "hook_event_name") or "Stop"
+    if event == "SubagentStop":
+        # why: subagents cannot ask the user; decisions go back to the caller
+        LOG.debug("Skipping: subagents cannot ask the user")
+        sys.exit(0)
 
     last_message = get_by_key(payload, "last_assistant_message")
     if not last_message:

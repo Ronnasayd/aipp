@@ -84,6 +84,13 @@ test("a server not disabled is never connected", async ($, on) => {
   expect(connected).toEqual([]);
 });
 
+test("a crash in the tool denies with its cause", async ($, on) => {
+  on("state.get", () => ({ deny: "state store offline" }) as any);
+  const r: any = await $.tool.run({ tool: TOOL, server: "aipp:github" } as any);
+  expect(r.deny).toContain("mcp_enable failed");
+  expect(r.deny).toContain("state store offline");
+});
+
 const DATE = { name: "currentDate", text: "today" };
 
 test("the context names the disabled servers and the tool that turns them on", async ($, on) => {

@@ -27,10 +27,14 @@ LOG = get_hooks_logger("SubagentResponseFormatGate")
 
 LOOP_NAMESPACE = "subagent-format-loop-count"
 MAX_LOOPS = 5
+# why: agents wrap fields in markdown (bullet, bold, code); that is still a valid report
 STATUS_RE = re.compile(
-    r"^\s*status\s*:\s*(success|failure|partial)\s*$", re.IGNORECASE | re.MULTILINE
+    r"^[\s>*`-]*status[\s*`]*:[\s*`]*(success|failure|partial)[\s*`.]*$",
+    re.IGNORECASE | re.MULTILINE,
 )
-REASON_RE = re.compile(r"^\s*reason\s*:\s*\S", re.IGNORECASE | re.MULTILINE)
+REASON_RE = re.compile(
+    r"^[\s>*`-]*reason[\s*`]*:[\s*`]*[^\s*`]", re.IGNORECASE | re.MULTILINE
+)
 
 
 def missing_fields(message: str) -> list[str]:

@@ -55,6 +55,23 @@ def test_hint_is_emitted_without_project_pages(
     assert "durable pages in this project" not in context
 
 
+def test_failed_lookup_is_reported(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failed lookup never reads as a project without pages."""
+
+    def fake_run(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError("ai-memory")
+
+    monkeypatch.setattr(start_memory_rules.subprocess, "run", fake_run)
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    with pytest.raises(SystemExit):
+        start_memory_rules.main()
+    payload = json.loads(capsys.readouterr().out)
+    context = payload["hookSpecificOutput"]["additionalContext"]
+    assert start_memory_rules.UNAVAILABLE in context
+
+
 @pytest.mark.parametrize(
     ("prefix", "terms"),
     [

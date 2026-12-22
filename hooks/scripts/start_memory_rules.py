@@ -41,6 +41,11 @@ FTS_QUERY = (
 )
 LIMIT = "60"
 
+UNAVAILABLE = (
+    "The ai-memory lookup failed, so this project's durable pages are not listed. "
+    "This does not mean there are none; retry with `ai-memory search '<terms>'`."
+)
+
 GLOBAL_HINT = (
     "Generic memory (tools, hooks, machine setup, user preferences) is saved in the "
     "`_global` project and is not listed here. Before working with a tool, hook or "
@@ -50,11 +55,12 @@ GLOBAL_HINT = (
 )
 
 
-def fetch_pages() -> list[tuple[str, str]]:
+def fetch_pages() -> list[tuple[str, str]] | None:
     """Fetch durable memory pages from ai-memory CLI.
 
     Returns:
-        List of (path, title) tuples for durable pages matching prefixes.
+        List of (path, title) tuples for durable pages matching prefixes, or
+        None when the lookup failed.
     """
     env = {**os.environ, "AI_MEMORY_PROJECT_STRATEGY": "repo-root"}
     try:
@@ -68,7 +74,7 @@ def fetch_pages() -> list[tuple[str, str]]:
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         LOG.debug("[fetch_pages] ai-memory unavailable: %r", exc)
-        return []
+        return None
     if proc.returncode != 0:
         LOG.debug(
             "[fetch_pages] ai-memory exit %d: %s",
@@ -80,7 +86,7 @@ def fetch_pages() -> list[tuple[str, str]]:
         hits = json.loads(proc.stdout)
     except json.JSONDecodeError:
         LOG.debug("[fetch_pages] non-JSON stdout: %r", proc.stdout[:200])
-        return []
+        return None
     seen = {}
     for h in hits:
         path = h.get("path", "")
@@ -97,10 +103,12 @@ def main() -> None:
         sys.exit(0)
 
     pages = fetch_pages()
-    LOG.debug("[main] %d durable pages matched", len(pages))
+    LOG.debug("[main] durable pages: %s", "failed" if pages is None else len(pages))
 
     lines = []
-    if pages:
+    if pages is None:
+        lines += ["## ai-memory: durable pages in this project", "", UNAVAILABLE, ""]
+    elif pages:
         lines += [
             "## ai-memory: durable pages in this project",
             "",

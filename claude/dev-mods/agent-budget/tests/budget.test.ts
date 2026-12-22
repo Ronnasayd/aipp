@@ -15,20 +15,24 @@ function engine($: Harness[0], on: Harness[1]) {
   const env: Record<string, string> = { HOME };
   const files: Record<string, string> = {};
   const spawned: string[] = [];
-  const limits = { concurrent: 20 };
+  const limits: { concurrent: number; failure?: string } = { concurrent: 20 };
   const settings: { effortLevel?: string } = { effortLevel: "medium" };
   // why: a foreground Agent call returns only when its agent ends, long after the spawn
   const finish: Record<string, () => void> = {};
   let nextId = 0;
 
   on("agent.list", () => ({ value: list.map((a) => ({ ...a })) as never }));
-  on("agent.limits", () => ({
-    value: {
-      concurrent: limits.concurrent,
-      depth: 1,
-      isBackgroundEnabled: true
-    }
-  }));
+  on("agent.limits", () =>
+    limits.failure
+      ? ({ deny: limits.failure } as never)
+      : {
+          value: {
+            concurrent: limits.concurrent,
+            depth: 1,
+            isBackgroundEnabled: true
+          }
+        }
+  );
   on("session.model", () => ({ value: "claude-opus-5-5" }));
   on("session.cwd", () => ({ value: CWD }));
   on("env.get", (_, e) => ({ value: env[e.name] }));
@@ -225,4 +229,14 @@ test("a cheap agent over the remaining budget is refused", async ($, on) => {
   const second = await agent({ model: "haiku", effort: "low" });
   expect(second.deny).toMatch(/agent-budget/);
   expect(spawned.length).toBe(1);
+});
+
+test("a failed admission check denies with its cause and one retry", async ($, on) => {
+  const { spawned, agent, limits } = engine($, on);
+  limits.failure = "limits offline";
+
+  const refused = await agent({ model: "haiku", effort: "low" });
+  expect(refused.deny).toMatch(/limits offline/);
+  expect(refused.deny).toMatch(/Retry once/);
+  expect(spawned).toEqual([]);
 });

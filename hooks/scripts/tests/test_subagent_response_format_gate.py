@@ -72,6 +72,28 @@ def test_report_with_status_passes(tmp_path: Path) -> None:
     assert run_gate(tmp_path, "status: success\nsummary: done") == ""
 
 
+def test_markdown_wrapped_fields_pass(tmp_path: Path) -> None:
+    """Bullets, bold and code around a field do not cost another request.
+
+    Args:
+        tmp_path: isolated project root.
+    """
+    for status in ("**status:** success", "- status: `success`", "**Status**: success"):
+        assert run_gate(tmp_path, f"{status}\nsummary: done") == ""
+    partial = "**status:** partial\n**reason:** `db` is down"
+    assert run_gate(tmp_path, partial) == ""
+    assert "reason" in run_gate(tmp_path, "**status:** partial\nsummary: half")
+
+
+def test_copied_template_line_is_blocked(tmp_path: Path) -> None:
+    """The unfilled template line is not a status.
+
+    Args:
+        tmp_path: isolated project root.
+    """
+    assert run_gate(tmp_path, "status: success | failure | partial") != ""
+
+
 def test_free_text_around_fields_passes(tmp_path: Path) -> None:
     """Free text before and after the fields does not trip the gate.
 

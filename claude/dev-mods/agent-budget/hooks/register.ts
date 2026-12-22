@@ -161,7 +161,10 @@ export const register: Register = (on) => {
     next.called
       ? next(_e)
       : {
-          deny: "agent-budget: admission check failed or ran out of time; retry the Agent call."
+          deny:
+            `agent-budget: admission check failed (${next.error.kind}): ` +
+            `${next.error.message ?? "no detail"}. The agent was not started. ` +
+            `Retry once; if it fails again, do the work without an agent and say so.`
         }
   );
 

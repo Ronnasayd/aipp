@@ -58,7 +58,7 @@ def sandbox():
 
 
 def run_hook(
-    sandbox, tool_input: dict, tool_name: str = "Bash"
+    sandbox, tool_input: dict, tool_name: str = "Bash", autonomous: str = ""
 ) -> tuple[int, dict | None]:
     """Feed one tool call to the hook; return (exit code, parsed deny JSON)."""
     env = {
@@ -72,6 +72,7 @@ def run_hook(
         "CLAUDE_CONFIG_DIR": str(sandbox["cfg"]),
         # why: base is HOME, so HOOK_LOGS_DIR lands in the sandbox, outside /tmp
         "HOME": str(sandbox["base"]),
+        "AIPP_AUTONOMOUS": autonomous,
     }
     proc = subprocess.run(
         [sys.executable, str(HOOK)],
@@ -248,6 +249,19 @@ def test_outside_deny_reason_names_resolved_path_and_fix(sandbox) -> None:
     assert deny is not None
     assert str(sandbox["base"] / "outside" / "secret.txt") in deny["reason"]
     assert "PROTECT_FILES_EXTRA_ALLOWED" in deny["reason"]
+
+
+def test_outside_deny_reason_asks_nobody_in_autonomous_mode(sandbox) -> None:
+    """With no human attached the denial stands but never says to ask the user."""
+    command = {"command": "cat escape/secret.txt"}
+    _, interactive = run_hook(sandbox, command)
+    code, deny = run_hook(sandbox, command, autonomous="1")
+    assert interactive is not None
+    assert "ask the user" in interactive["reason"]
+    assert code == 2
+    assert deny is not None
+    assert "ask the user" not in deny["reason"]
+    assert "BLOCKED" in deny["reason"]
 
 
 def test_write_deny_source_label_is_write(sandbox) -> None:

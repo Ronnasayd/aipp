@@ -3,7 +3,8 @@
 
 Standalone entry for harness `grind.testCommand` / lefthook. Sibling of
 lint_changed.py: same changed-file discovery, same `--staged` / `--session` /
-`--ignore` flags. No-op (exit 0) when no supported runner is installed locally.
+`--ignore` flags. Without jest or vitest installed locally it runs nothing,
+says so on stderr and exits 0.
 """
 
 from pathlib import Path
@@ -49,6 +50,12 @@ def main() -> int:
     root = str(Path.cwd())
     runner = _installed_runner(root)
     if runner is None:
+        # why: exit 0 alone reads as "tests passed" in the gate log
+        print(
+            "test_changed: no test was run (no jest or vitest in node_modules); "
+            "run this project's tests yourself.",
+            file=sys.stderr,
+        )
         return 0
     changed = _changed_paths(root, argv)
     ignore = [*DEFAULT_IGNORE, *_ignore_globs(argv)]
