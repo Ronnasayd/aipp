@@ -38,6 +38,8 @@ type Engine = {
   draft: string;
   surfaces: string[];
   ran: string[][];
+  panes: any[];
+  closed: string[];
   opened: Promise<void>;
   interrupt: () => void;
 };
@@ -54,6 +56,8 @@ function engine(on: any): Engine {
     draft: "",
     surfaces: ["terminal"],
     ran: [],
+    panes: [],
+    closed: [],
     opened: new Promise((resolve) => (markOpened = resolve)),
     interrupt
   };
@@ -75,6 +79,14 @@ function engine(on: any): Engine {
   });
   on("session.surfaces", () => ({ value: state.surfaces }));
   on("ui.focus", { plugin: "*" }, () => ({}));
+  on("ui.open", (_: any, e: any) => {
+    state.panes.push(e);
+    return { value: { isPlaced: true } };
+  });
+  on("ui.close", (_: any, e: any) => {
+    state.closed.push(e.id);
+    return { value: undefined };
+  });
   on("tool.call", (_: any, e: any) => {
     state.native++;
     state.passed.push(e.questions);
@@ -495,4 +507,181 @@ test("malformed questions go to the engine and lock nothing", async ($, on) => {
   await beneath.opened;
   beneath.interrupt();
   await answer;
+});
+
+const pane = (columns = 150) =>
+  ({
+    plugin: "ask-preview",
+    component: "Pane",
+    requestId: "ask-preview",
+    surface: "terminal",
+    props: {
+      title: "Pergunta",
+      isFocused: true,
+      bodyColumns: columns,
+      placement: "full",
+      scroll: { offset: 0, bodyRows: 40 },
+      view: {}
+    }
+  }) as any;
+
+async function expand($: any, beneath: Engine, columns = 150) {
+  const { ui } = await open($, beneath);
+  await ui.press({ key: "expand" });
+  const full = await $.ui.mount(pane(columns));
+  const settle = () => beneath.clock.advance(300);
+  return { ui, full, settle };
+}
+
+test("the full pane shows the question, its options and the preview", async ($, on) => {
+  const beneath = engine(on);
+  const answer = ask($, [WITH_PREVIEW]);
+  const { ui, full } = await expand($, beneath);
+
+  expect(beneath.panes[0]).toMatchObject({
+    id: "ask-preview",
+    placement: "full"
+  });
+  expect(await full.find({ text: /^Qual banco\?$/ })).toBeTruthy();
+  for (const key of ["opt-0", "opt-1", "opt-2"]) {
+    expect(await full.find({ key })).toBeTruthy();
+  }
+  const shown = async () => (await full.find({ type: "Markdown" }))?.props.text;
+  expect(await shown()).toBe("# PostgreSQL");
+  await full.key({ key: "down" });
+  expect(await shown()).toBe("# SQLite");
+  await full.key({ key: "up" });
+  await full.key({ key: "down" });
+
+  await full.key({ key: "return" });
+
+  expect((await answer).result.answers).toEqual({ "Qual banco?": "SQLite" });
+  expect(beneath.closed).toEqual(["ask-preview"]);
+  await full.unmount();
+  await ui.unmount();
+});
+
+for (const leave of ["key", "press"] as const) {
+  test(`leaving the full pane keeps the question (${leave})`, async ($, on) => {
+    const beneath = engine(on);
+    const answer = ask($, [QUESTION]);
+    const { ui, full } = await expand($, beneath);
+    await beneath.clock.advance(1000);
+    await full.key({ key: "down" });
+    await full.key({ key: "e", ctrl: true });
+    expect(beneath.closed).toEqual([]);
+
+    if (leave === "key") await full.key({ key: "e" });
+    else await full.press({ key: "back" });
+
+    expect(beneath.closed).toEqual(["ask-preview"]);
+    expect(beneath.native).toBe(0);
+    expect((await ui.find({ key: "opt-1" }))?.props.label).toBe("SQLite ◄");
+    await full.unmount();
+    await ui.press({ key: "opt-1" });
+    expect((await answer).result.answers).toEqual({ "Qual banco?": "SQLite" });
+    expect(beneath.closed).toEqual(["ask-preview"]);
+    await ui.unmount();
+  });
+}
+
+test("several questions are answered from the full pane", async ($, on) => {
+  const beneath = engine(on);
+  const answer = ask($, [{ ...QUESTION, multiSelect: true }, SECOND]);
+  const { ui, full, settle } = await expand($, beneath);
+
+  await full.key({ key: "1" });
+  await full.key({ key: "down" });
+  await full.key({ key: "space" });
+  await full.key({ key: "right" });
+  expect(await full.find({ text: /^E no teste\?$/ })).toBeTruthy();
+  await full.key({ key: "2" });
+  await settle();
+  expect(await full.find({ text: /PostgreSQL, SQLite/ })).toBeTruthy();
+  await full.key({ key: "return" });
+
+  expect((await answer).result.answers).toEqual({
+    "Qual banco?": "PostgreSQL, SQLite",
+    "E no teste?": "SQLite"
+  });
+  await full.unmount();
+  await ui.unmount();
+});
+
+test("a typed answer is taken in the full pane, not from the prompt", async ($, on) => {
+  const beneath = engine(on);
+  beneath.draft = "rascunho";
+  const answer = ask($, [QUESTION]);
+  const { ui, full } = await expand($, beneath);
+  const label = async (key: string) =>
+    ((await full.find({ key }))?.props as any).label;
+  await full.key({ key: "3" });
+  expect(await label("opt-2")).toMatch(/◄/);
+  await $.ui.focus({
+    component: "Pane",
+    requestId: "ask-preview",
+    plugin: "ask-preview",
+    element: "opt-2",
+    origin: { kind: "person" }
+  } as any);
+  expect(await label("opt-1")).toMatch(/◄/);
+  await full.key({ key: "3" });
+
+  await full.input({ key: "free", text: "MySQL" });
+
+  expect((await answer).result.answers).toEqual({ "Qual banco?": "MySQL" });
+  expect(beneath.draft).toBe("rascunho");
+  await full.unmount();
+  await ui.unmount();
+});
+
+test("a pane that is not full gives way to the band", async ($, on) => {
+  const beneath = engine(on);
+  const answer = ask($, [QUESTION]);
+  const { ui, full } = await expand($, beneath);
+
+  await full.redraw({ ...pane().props, placement: "dock" });
+
+  expect(beneath.closed).toEqual(["ask-preview"]);
+  await full.unmount();
+  await ui.press({ key: "opt-0" });
+  await answer;
+  await ui.unmount();
+});
+
+test("a pane never seated full closes itself", async ($, on) => {
+  const beneath = engine(on);
+  const toasts: string[] = [];
+  on("ui.toast", (_: any, e: any) => {
+    toasts.push(e.text);
+    return { value: undefined };
+  });
+  const answer = ask($, [QUESTION]);
+  const { ui } = await open($, beneath);
+  await ui.press({ key: "expand" });
+  const inline = pane();
+  const seat = await $.ui.mount({
+    ...inline,
+    props: { ...inline.props, placement: "inline" }
+  });
+  expect(beneath.closed).toEqual([]);
+
+  await beneath.clock.advance(1000);
+
+  expect(beneath.closed).toEqual(["ask-preview"]);
+  expect(toasts).toHaveLength(1);
+  await seat.unmount();
+  await ui.press({ key: "opt-0" });
+  await answer;
+  await ui.unmount();
+});
+
+test("a question never expanded closes no pane", async ($, on) => {
+  const beneath = engine(on);
+  const answer = ask($, [QUESTION]);
+  const { ui } = await open($, beneath);
+  await ui.press({ key: "opt-0" });
+  await answer;
+  expect(beneath.closed).toEqual([]);
+  await ui.unmount();
 });

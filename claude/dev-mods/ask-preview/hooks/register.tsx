@@ -1,5 +1,11 @@
 import { atom, read, update } from "claude-code";
-import type { EngineInterface, Register } from "claude-code";
+import type {
+  ClientKeyEvent,
+  Elements,
+  EngineInterface,
+  Register,
+  RenderElement
+} from "claude-code";
 
 import type { AskState } from "../types";
 import {
@@ -23,8 +29,16 @@ const MAX_FREE_LABEL = 40;
 const MAX_OPTIONS = 4;
 const DRAW_TIMEOUT_MS = 2000;
 const REPEAT_GUARD_MS = 300;
+const SEAT_TIMEOUT_MS = 1000;
+const PANE = "ask-preview";
+const PANE_TITLE = "Pergunta";
+const EXPAND_LABEL = "Expandir";
+const BACK_KEY = "e";
+const BACK_LABEL = "Voltar (Esc cancela a pergunta)";
+const NOT_FULL = "A tela cheia só abre com o Claude Code em modo fullscreen.";
 const FREE_LABEL = "Outra resposta…";
 const FREE_HINT = "Digite a resposta no prompt e tecle Enter.";
+const FREE_PLACEHOLDER = "Digite a resposta";
 const SUBMIT_TAB = "Enviar";
 const SUBMIT_LABELS = ["Enviar respostas", "Cancelar"];
 const NOT_ANSWERED = "Sem resposta";
@@ -148,6 +162,8 @@ let isListening = true;
 let markDrawn = () => {};
 let bandId = "";
 let isBandFocused = false;
+let isExpanded = false;
+let wasFull = false;
 let turnId: string | undefined;
 
 /**
@@ -162,12 +178,53 @@ async function show($: EngineInterface, next: AskState): Promise<void> {
   await update($, ask, () => form ?? EMPTY);
   if (!form) return;
   const key = `opt-${focusedRow(form)}`;
+  if (isExpanded) {
+    const holder = isOnFreeRow(form) ? "free" : "keys";
+    await $.ui.focus({ requestId: PANE, key: holder }).catch(() => undefined);
+    await reveal($, isNewTab ? "start" : { key }, PANE);
+    return;
+  }
   // why: while the band has the keyboard the engine keeps a focus ring of its
   // own there; left behind, it would mark a tab the arrows never chose.
   if (isBandFocused) {
     await $.ui.focus({ requestId: bandId, key }).catch(() => undefined);
   }
   await reveal($, isNewTab ? "start" : { key }, bandId);
+}
+
+/**
+ * Moves the form over the whole window.
+ * @param $ - The engine interface.
+ */
+async function expand($: EngineInterface): Promise<void> {
+  isExpanded = true;
+  wasFull = false;
+  // hazard: while a turn runs, Esc in a full pane stops the turn, the question
+  // with it, and no hook can take that key; the pane's own button leads back.
+  await $.ui.open({
+    id: PANE,
+    title: PANE_TITLE,
+    placement: "full",
+    focus: true
+  });
+  // why: opened on the typed answer, the keys belong in its field at once.
+  if (form) await show($, form);
+  // why: a pane may be drawn in its ordinary seat first, so only one that never
+  // reaches the full seat gives up.
+  await $.clock.sleep(SEAT_TIMEOUT_MS).catch(() => undefined);
+  if (!isExpanded || wasFull) return;
+  await collapse($);
+  await $.ui.toast(NOT_FULL);
+}
+
+/**
+ * Takes the form back to the band.
+ * @param $ - The engine interface.
+ */
+async function collapse($: EngineInterface): Promise<void> {
+  if (!isExpanded) return;
+  isExpanded = false;
+  await $.ui.close({ id: PANE }).catch(() => undefined);
 }
 
 /**
@@ -194,9 +251,215 @@ async function press(
       .then(() => (isListening = true));
   }
   form = step.form;
-  if (step.tookDraft) await $.prompt.fill({ text: "" });
+  if (step.tookDraft && !isExpanded) await $.prompt.fill({ text: "" });
   if (step.outcome) settle(step.outcome);
   else await show($, step.form);
+}
+
+/**
+ * Does what a key asks of the form.
+ * @param $ - The engine interface.
+ * @param key - The key's name.
+ * @param isBack - Whether a tab key walks backwards.
+ * @param draft - The typed answer waiting, if any.
+ */
+function act(
+  $: EngineInterface,
+  key: string,
+  isBack: boolean,
+  draft: string
+): void {
+  if (!form) return;
+  const row = focusedRow(form);
+  if (key === "escape") {
+    settle("cancel");
+  } else if (key === "tab" || key === "left" || key === "right") {
+    const step = key === "left" || isBack ? -1 : 1;
+    void show($, goToTab(form, form.tab + step));
+  } else if (key === "up" || key === "down") {
+    void show($, focusRow(form, row + (key === "up" ? -1 : 1)));
+  } else if (key === "return") {
+    void press($, form.tab, row, draft);
+  } else if (key === "space") {
+    const question = currentQuestion(form);
+    if (question?.isMulti && row < question.options.length) {
+      void press($, form.tab, row, "");
+    }
+  } else if (key === "pageup" || key === "pagedown") {
+    const site = isExpanded ? PANE : bandId;
+    void reveal($, key === "pageup" ? "start" : "end", site);
+  }
+}
+
+type Ui = Pick<Elements["terminal"], "Box" | "Text" | "Button" | "Markdown">;
+
+/** The room a site gives the form, and what only the full pane adds to it. */
+type Room = {
+  columns: number;
+  rows: number;
+  /** Draws the field of the typed-answer row; the band types at the prompt. */
+  typed?: RenderElement;
+};
+
+/**
+ * Draws the tab shown: its question, rows and preview, or the answers to send.
+ * @param $ - The engine interface.
+ * @param ui - The surface's elements.
+ * @param state - The form to draw.
+ * @param room - The room for it.
+ * @returns The form's tree.
+ */
+function drawForm(
+  $: EngineInterface,
+  ui: Ui,
+  state: AskState,
+  room: Room
+): RenderElement {
+  const { Box, Text, Button, Markdown } = ui;
+  const { tab, questions } = state;
+  const question = currentQuestion(state);
+  const focused = focusedRow(state);
+  const isTyping = isOnFreeRow(state);
+  const inner = room.columns;
+  const labels = rowLabels(state);
+  const isNumbered = (row: number) =>
+    !question || row <= question.options.length;
+  // why: on the typed-answer row a digit belongs to the answer, so the number
+  // stays on screen as text and stops being a hotkey.
+  const list = labels.map((label, row) => (
+    <Button
+      key={`opt-${row}`}
+      label={
+        (isTyping && isNumbered(row) ? `${row + 1}: ` : "") +
+        label +
+        (row === focused ? " ◄" : "")
+      }
+      {...(!isTyping && isNumbered(row) ? { hotkey: String(row + 1) } : {})}
+      plain
+      dimColor={row !== focused}
+      // why: the band takes the keyboard on the row shown, not on a tab.
+      {...(row === focused && !room.typed ? { autoFocus: true as const } : {})}
+      onPress={async () =>
+        press($, tab, row, room.typed ? "" : (await $.prompt.read()).text)
+      }
+    />
+  ));
+  const tabs = questions.length > 1 && (
+    <Box flexDirection="row" gap={COLUMN_GAP}>
+      {[...questions, undefined].map((asked, index) => (
+        <Button
+          key={`tab-${index}`}
+          plain
+          onPress={async () => {
+            if (form) await show($, goToTab(form, index));
+          }}
+        >
+          <Text
+            bold={index === tab}
+            inverse={index === tab}
+            dimColor={index !== tab}
+          >
+            {asked
+              ? ` ${asked.header}${isAnswered(asked) ? " ✔" : ""} `
+              : ` ${SUBMIT_TAB} `}
+          </Text>
+        </Button>
+      ))}
+    </Box>
+  );
+  if (!question) {
+    return (
+      <Box flexDirection="column" width={inner}>
+        {tabs}
+        {questions.map((asked, index) => (
+          <Text key={`answer-${index}`} wrap="truncate-end">
+            <Text dimColor>{asked.header}: </Text>
+            <Text bold={isAnswered(asked)} dimColor={!isAnswered(asked)}>
+              {isAnswered(asked) ? answerOf(asked) : NOT_ANSWERED}
+            </Text>
+          </Text>
+        ))}
+        {list}
+      </Box>
+    );
+  }
+
+  const isWide = inner + FRAME_COLUMNS >= SIDE_BY_SIDE_COLUMNS;
+  // why: the band is a few rows tall, so the width carries the layout: the
+  // options take what their labels need, the question and preview the rest.
+  const longest = Math.max(...labels.map((label) => label.length));
+  const listColumns = isWide
+    ? Math.min(longest + "1:  ◄".length, Math.floor(inner * 0.3))
+    : inner;
+  // why: the question reads best on top; it moves beside the options only
+  // where the band is too short to show everything that way.
+  const besideList = inner - listColumns - COLUMN_GAP;
+  const previewRows = (columns: number) =>
+    Math.max(
+      ...question.options.map(({ explanation }) =>
+        wrappedRows(explanation, columns - FRAME_COLUMNS)
+      )
+    ) + FRAME_ROWS;
+  const bandRows = room.rows - (tabs ? 1 : 0);
+  const topRows = wrappedRows(question.question, inner);
+  const isOnTop =
+    !isWide ||
+    room.typed !== undefined ||
+    topRows + Math.max(labels.length, previewRows(besideList)) <= bandRows;
+  const spare = besideList - COLUMN_GAP;
+  const questionColumns = isOnTop ? inner : Math.floor(spare * 0.45);
+  const previewColumns = !isWide
+    ? inner
+    : isOnTop
+      ? besideList
+      : spare - questionColumns;
+  // why: a frame that would push the preview out of view costs more than it
+  // tells, so the shortest bands go without it.
+  const rowsAbovePreview = isWide ? 0 : topRows + labels.length;
+  const isFramed =
+    room.typed !== undefined ||
+    rowsAbovePreview + previewRows(previewColumns) <= bandRows;
+  const frame = isFramed
+    ? { borderStyle: "round", borderColor: "subtle", paddingX: 1 }
+    : {};
+  const explanation = isTyping
+    ? FREE_HINT
+    : (question.options[focused]?.explanation ?? "");
+
+  return (
+    <Box flexDirection="column" width={inner}>
+      {tabs}
+      <Box
+        flexDirection={isOnTop ? "column" : "row"}
+        gap={isOnTop ? 0 : COLUMN_GAP}
+      >
+        <Box width={questionColumns}>
+          <Text bold>{question.question}</Text>
+        </Box>
+        <Box
+          flexDirection={isWide ? "row" : "column"}
+          gap={isWide ? COLUMN_GAP : 0}
+        >
+          <Box flexDirection="column" width={listColumns}>
+            {list}
+          </Box>
+          {explanation !== "" && (
+            <Box flexDirection="column" width={previewColumns} {...frame}>
+              {isTyping && room.typed ? (
+                room.typed
+              ) : (
+                <Markdown
+                  key="explanation"
+                  text={explanation}
+                  onLinkPress={({ href }) => openLink($, href)}
+                />
+              )}
+            </Box>
+          )}
+        </Box>
+      </Box>
+    </Box>
+  );
 }
 
 export const register: Register = (on) => {
@@ -269,6 +532,7 @@ export const register: Register = (on) => {
       answers = answersOf(form);
     } finally {
       form = undefined;
+      await collapse($);
       void idle.return(undefined as never).catch(() => undefined);
       await update($, ask, () => EMPTY);
     }
@@ -308,36 +572,34 @@ export const register: Register = (on) => {
       const isAnswer = e.key === "return" && isTyping;
       if (!isInBand && draft !== "" && !isAnswer) return next(e);
 
-      const row = focusedRow(form);
-      if (e.key === "escape") {
-        settle("cancel");
-      } else if (isTab || e.key === "left" || e.key === "right") {
-        const isBack = e.key === "left" || e.shift === true;
-        void show($, goToTab(form, form.tab + (isBack ? -1 : 1)));
-      } else if (e.key === "up" || e.key === "down") {
-        void show($, focusRow(form, row + (e.key === "up" ? -1 : 1)));
-      } else if (e.key === "return") {
-        void press($, form.tab, row, draft);
-      } else if (e.key === "space") {
-        if (isTyping) return next(e);
-        const question = currentQuestion(form);
-        if (question?.isMulti && row < question.options.length) {
-          void press($, form.tab, row, "");
-        }
-      } else {
-        void reveal($, e.key === "pageup" ? "start" : "end", bandId);
-      }
+      if (e.key === "space" && isTyping) return next(e);
+      act($, e.key, e.shift === true, draft);
       return {};
     }
   );
 
-  on("ui.focus", { component: "AbovePrompt" }, async ($, e, next) => {
+  on("ui.focus", { component: ["AbovePrompt", "Pane"] }, async ($, e, next) => {
     const moved = await next(e);
+    if (!form || moved.deny !== undefined) return moved;
     const row = Number(/^opt-(\d+)$/.exec(e.element ?? "")?.[1] ?? NaN);
-    if (form && moved.deny === undefined && !Number.isNaN(row)) {
+    const isInPane = e.requestId === PANE;
+    const isByPerson = e.origin.kind === "person";
+    const isLeavingField = isInPane && isByPerson && isOnFreeRow(form);
+    // why: the field is drawn between the last row and the keys' element, and
+    // Up and Down leave it for its neighbours, wherever the form goes next.
+    if (isLeavingField && row === rowLabels(form).length - 1) {
+      act($, "up", false, "");
+    } else if (isLeavingField && e.element === "below") {
+      act($, "down", false, "");
+    } else if (!Number.isNaN(row)) {
       const focused = focusRow(form, row);
-      form = focused;
-      await update($, ask, () => focused);
+      // why: in the full pane the arrows reach the form through one element
+      // alone, so a row the ring lands on hands the keys back to it.
+      if (isInPane && isByPerson) void show($, focused);
+      else {
+        form = focused;
+        await update($, ask, () => focused);
+      }
     }
     return moved;
   });
@@ -354,150 +616,109 @@ export const register: Register = (on) => {
     isBandFocused = e.props.isFocused === true;
     markDrawn();
 
-    const { Box, Text, Button, Markdown } = $.ui.resolve(e);
-    const { tab, questions } = state;
-    const question = currentQuestion(state);
-    const focused = focusedRow(state);
-    const isTyping = isOnFreeRow(state);
-    const inner = e.props.bodyColumns - FRAME_COLUMNS;
-    const labels = rowLabels(state);
-    const isNumbered = (row: number) =>
-      !question || row <= question.options.length;
-    // why: on the typed-answer row a digit belongs to the answer, so the number
-    // stays on screen as text and stops being a hotkey.
-    const list = labels.map((label, row) => (
-      <Button
-        key={`opt-${row}`}
-        label={
-          (isTyping && isNumbered(row) ? `${row + 1}: ` : "") +
-          label +
-          (row === focused ? " ◄" : "")
-        }
-        {...(!isTyping && isNumbered(row) ? { hotkey: String(row + 1) } : {})}
-        plain
-        dimColor={row !== focused}
-        // why: the band takes the keyboard on the row shown, not on a tab.
-        {...(row === focused ? { autoFocus: true as const } : {})}
-        onPress={async () => press($, tab, row, (await $.prompt.read()).text)}
-      />
-    ));
-    const tabs = questions.length > 1 && (
-      <Box flexDirection="row" gap={COLUMN_GAP}>
-        {[...questions, undefined].map((asked, index) => (
+    const ui = $.ui.resolve(e);
+    const { Box, Button } = ui;
+    return (
+      <Box flexDirection="column" width={e.props.bodyColumns}>
+        <Box
+          flexDirection="column"
+          width={e.props.bodyColumns}
+          borderStyle="round"
+          borderColor="claude"
+          paddingX={1}
+        >
+          {drawForm($, ui, state, {
+            columns: e.props.bodyColumns - FRAME_COLUMNS,
+            rows: e.props.maxRows - FRAME_ROWS
+          })}
+        </Box>
+        {/* why: drawn over the border, it takes no row from the preview. */}
+        <Box position="absolute" top={0} right={2}>
           <Button
-            key={`tab-${index}`}
+            key="expand"
+            label={EXPAND_LABEL}
             plain
-            onPress={async () => {
-              if (form) await show($, goToTab(form, index));
-            }}
-          >
-            <Text
-              bold={index === tab}
-              inverse={index === tab}
-              dimColor={index !== tab}
-            >
-              {asked
-                ? ` ${asked.header}${isAnswered(asked) ? " ✔" : ""} `
-                : ` ${SUBMIT_TAB} `}
-            </Text>
-          </Button>
-        ))}
+            onPress={() => void expand($)}
+          />
+        </Box>
       </Box>
     );
-    const outer = {
-      flexDirection: "column",
-      width: e.props.bodyColumns,
-      borderStyle: "round",
-      borderColor: "claude",
-      paddingX: 1
-    } as const;
+  });
 
-    if (!question) {
+  on(
+    "ui.render",
+    { component: "Pane", requestId: PANE, surface: "terminal" },
+    async ($, e) => {
+      const state = await read($, ask);
+      const ui = $.ui.resolve(e);
+      const { Box, Button, Client, Input } = ui;
+      // why: out of the full seat the band already shows the form, with more
+      // room for the person's keys than a second copy beside it.
+      if (e.props.placement !== "full") {
+        if (wasFull) void collapse($);
+        return <Box />;
+      }
+      wasFull = true;
+      if (!form || state.questions.length === 0) return <Box />;
+      const { tab } = state;
       return (
-        <Box {...outer}>
-          {tabs}
-          {questions.map((asked, index) => (
-            <Text key={`answer-${index}`} wrap="truncate-end">
-              <Text dimColor>{asked.header}: </Text>
-              <Text bold={isAnswered(asked)} dimColor={!isAnswered(asked)}>
-                {isAnswered(asked) ? answerOf(asked) : NOT_ANSWERED}
-              </Text>
-            </Text>
-          ))}
-          {list}
+        <Box flexDirection="column" width={e.props.bodyColumns} paddingX={1}>
+          <Box flexDirection="row">
+            <Button
+              key="back"
+              label={BACK_LABEL}
+              hotkey={BACK_KEY}
+              plain
+              dimColor
+              onPress={() => collapse($)}
+            />
+            {/* why: the element with the keys is scrolled into view, so it sits on top. */}
+            <Client
+              key="keys"
+              module="./keys.tsx"
+              width={1}
+              height={1}
+              autoFocus
+            />
+          </Box>
+          {drawForm($, ui, state, {
+            columns: e.props.bodyColumns - COLUMN_GAP,
+            rows: e.props.scroll.bodyRows - 1,
+            typed: (
+              <Input
+                key="free"
+                placeholder={FREE_PLACEHOLDER}
+                value={currentQuestion(state)?.free ?? ""}
+                submitLabel="responder"
+                autoFocus
+                onSubmit={(text) => press($, tab, focusedRow(state), text)}
+              />
+            )
+          })}
+          {isOnFreeRow(state) && (
+            <Client key="below" module="./keys.tsx" height={1} />
+          )}
         </Box>
       );
     }
+  );
 
-    const isWide = e.props.bodyColumns >= SIDE_BY_SIDE_COLUMNS;
-    // why: the band is a few rows tall, so the width carries the layout: the
-    // options take what their labels need, the question and preview the rest.
-    const longest = Math.max(...labels.map((label) => label.length));
-    const listColumns = isWide
-      ? Math.min(longest + "1:  ◄".length, Math.floor(inner * 0.3))
-      : inner;
-    // why: the question reads best on top; it moves beside the options only
-    // where the band is too short to show everything that way.
-    const besideList = inner - listColumns - COLUMN_GAP;
-    const previewRows = (columns: number) =>
-      Math.max(
-        ...question.options.map(({ explanation }) =>
-          wrappedRows(explanation, columns - FRAME_COLUMNS)
-        )
-      ) + FRAME_ROWS;
-    const bandRows = e.props.maxRows - FRAME_ROWS - (tabs ? 1 : 0);
-    const topRows = wrappedRows(question.question, inner);
-    const isOnTop =
-      !isWide ||
-      topRows + Math.max(labels.length, previewRows(besideList)) <= bandRows;
-    const spare = besideList - COLUMN_GAP;
-    const questionColumns = isOnTop ? inner : Math.floor(spare * 0.45);
-    const previewColumns = !isWide
-      ? inner
-      : isOnTop
-        ? besideList
-        : spare - questionColumns;
-    // why: a frame that would push the preview out of view costs more than it
-    // tells, so the shortest bands go without it.
-    const rowsAbovePreview = isWide ? 0 : topRows + labels.length;
-    const isFramed = rowsAbovePreview + previewRows(previewColumns) <= bandRows;
-    const frame = isFramed
-      ? { borderStyle: "round", borderColor: "subtle", paddingX: 1 }
-      : {};
-    const explanation = isTyping
-      ? FREE_HINT
-      : (question.options[focused]?.explanation ?? "");
+  on("ui.message", { element: "keys" }, ($, e, next) => {
+    const { key, ctrl, meta } = e.data as ClientKeyEvent;
+    if (!form || !isExpanded || ctrl || meta) return next(e);
+    const digit = /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+    if (key === BACK_KEY) void collapse($);
+    else if (digit >= 0) {
+      const last = currentQuestion(form)?.options.length ?? 1;
+      if (digit <= last) void press($, form.tab, digit, "");
+    } else act($, key, false, "");
+    return next(e);
+  });
 
-    return (
-      <Box {...outer}>
-        {tabs}
-        <Box
-          flexDirection={isOnTop ? "column" : "row"}
-          gap={isOnTop ? 0 : COLUMN_GAP}
-        >
-          <Box width={questionColumns}>
-            <Text bold>{question.question}</Text>
-          </Box>
-          <Box
-            flexDirection={isWide ? "row" : "column"}
-            gap={isWide ? COLUMN_GAP : 0}
-          >
-            <Box flexDirection="column" width={listColumns}>
-              {list}
-            </Box>
-            {explanation !== "" && (
-              <Box flexDirection="column" width={previewColumns} {...frame}>
-                <Markdown
-                  key="explanation"
-                  text={explanation}
-                  onLinkPress={({ href }) => openLink($, href)}
-                />
-              </Box>
-            )}
-          </Box>
-        </Box>
-      </Box>
-    );
+  on("ui.close", { id: PANE }, async ($, e, next) => {
+    const closed = await next(e);
+    isExpanded = false;
+    return closed;
   });
 
   // why: the band has room for little more than the question, so the other
