@@ -258,6 +258,12 @@ test("the preview is framed only where the frame fits", async ($, on) => {
   const answer = ask($, [QUESTION]);
   await beneath.opened;
   await beneath.clock.settle();
+  const gaps = async (maxRows: number) => {
+    const ui = await $.ui.mount(band(150, { maxRows }));
+    const boxes = await ui.findAll({ type: "Box" });
+    await ui.unmount();
+    return boxes.filter(({ props }: any) => props.gap === 1).length;
+  };
   const frames = async (maxRows: number) => {
     const ui = await $.ui.mount(band(150, { maxRows }));
     const boxes = await ui.findAll({ type: "Box" });
@@ -267,6 +273,7 @@ test("the preview is framed only where the frame fits", async ($, on) => {
 
   expect(await frames(12)).toBe(2);
   expect(await frames(4)).toBe(1);
+  expect(await gaps(40)).toBe(0);
 
   beneath.interrupt();
   await answer;
@@ -560,6 +567,48 @@ test("the full pane shows the question, its options and the preview", async ($, 
   await full.unmount();
   await ui.unmount();
 });
+
+for (const [bodyRows, padding, optionGap] of [
+  [24, 1, 1],
+  [23, 0, 0]
+] as const) {
+  test(`the full pane frames each part (${bodyRows} rows)`, async ($, on) => {
+    const beneath = engine(on);
+    const answer = ask($, [QUESTION, SECOND]);
+    const { ui, full } = await expand($, beneath);
+    await full.unmount();
+    const base = pane();
+    const sized: any = await $.ui.mount({
+      ...base,
+      props: { ...base.props, scroll: { offset: 0, bodyRows } }
+    });
+    const framed = async () =>
+      (await sized.findAll({ type: "Box" }))
+        .map(({ props }: any) => props)
+        .filter(({ borderStyle }: any) => borderStyle);
+
+    const parts = await framed();
+    expect(parts.map(({ paddingY }: any) => paddingY)).toEqual([
+      padding,
+      padding,
+      padding
+    ]);
+    expect(parts.map(({ paddingX }: any) => paddingX)).toEqual([2, 2, 2]);
+    expect(parts[1].gap).toBe(optionGap);
+    expect(parts[1].width).toBe("1: Outra resposta… ◄".length + 6);
+    // invariant: the frames side by side fill the row and never pass it.
+    expect(parts[1].width + 2 + parts[2].width).toBe(parts[0].width);
+
+    await sized.key({ key: "right" });
+    await sized.key({ key: "right" });
+    expect((await framed()).length).toBe(2);
+
+    beneath.interrupt();
+    await answer;
+    await sized.unmount();
+    await ui.unmount();
+  });
+}
 
 for (const leave of ["key", "press"] as const) {
   test(`leaving the full pane keeps the question (${leave})`, async ($, on) => {

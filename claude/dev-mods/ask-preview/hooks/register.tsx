@@ -25,6 +25,10 @@ const SIDE_BY_SIDE_COLUMNS = 120;
 const FRAME_COLUMNS = 4;
 const FRAME_ROWS = 2;
 const COLUMN_GAP = 2;
+// why: two border cells and two of padding on each side.
+const PART_COLUMNS = 6;
+// why: below this the blank rows would push the preview out of view.
+const AIRY_ROWS = 23;
 const MAX_FREE_LABEL = 40;
 const MAX_OPTIONS = 4;
 const DRAW_TIMEOUT_MS = 2000;
@@ -326,6 +330,18 @@ function drawForm(
   const focused = focusedRow(state);
   const isTyping = isOnFreeRow(state);
   const inner = room.columns;
+  const isFull = room.typed !== undefined;
+  const air = isFull && room.rows >= AIRY_ROWS ? 1 : 0;
+  // why: the full pane frames each part apart; the band has no rows for it.
+  const part = (borderColor: "claude" | "subtle") =>
+    isFull
+      ? ({
+          borderStyle: "round",
+          borderColor,
+          paddingX: 2,
+          paddingY: air
+        } as const)
+      : {};
   const labels = rowLabels(state);
   const isNumbered = (row: number) =>
     !question || row <= question.options.length;
@@ -374,17 +390,21 @@ function drawForm(
   );
   if (!question) {
     return (
-      <Box flexDirection="column" width={inner}>
+      <Box flexDirection="column" width={inner} gap={air} marginTop={air}>
         {tabs}
-        {questions.map((asked, index) => (
-          <Text key={`answer-${index}`} wrap="truncate-end">
-            <Text dimColor>{asked.header}: </Text>
-            <Text bold={isAnswered(asked)} dimColor={!isAnswered(asked)}>
-              {isAnswered(asked) ? answerOf(asked) : NOT_ANSWERED}
+        <Box flexDirection="column" width={inner} gap={air} {...part("claude")}>
+          {questions.map((asked, index) => (
+            <Text key={`answer-${index}`} wrap="truncate-end">
+              <Text dimColor>{asked.header}: </Text>
+              <Text bold={isAnswered(asked)} dimColor={!isAnswered(asked)}>
+                {isAnswered(asked) ? answerOf(asked) : NOT_ANSWERED}
+              </Text>
             </Text>
-          </Text>
-        ))}
-        {list}
+          ))}
+        </Box>
+        <Box flexDirection="column" width={inner} gap={air} {...part("subtle")}>
+          {list}
+        </Box>
       </Box>
     );
   }
@@ -394,7 +414,10 @@ function drawForm(
   // options take what their labels need, the question and preview the rest.
   const longest = Math.max(...labels.map((label) => label.length));
   const listColumns = isWide
-    ? Math.min(longest + "1:  ◄".length, Math.floor(inner * 0.3))
+    ? Math.min(
+        longest + "1:  ◄".length + (isFull ? PART_COLUMNS : 0),
+        Math.floor(inner * 0.3)
+      )
     : inner;
   // why: the question reads best on top; it moves beside the options only
   // where the band is too short to show everything that way.
@@ -409,7 +432,7 @@ function drawForm(
   const topRows = wrappedRows(question.question, inner);
   const isOnTop =
     !isWide ||
-    room.typed !== undefined ||
+    isFull ||
     topRows + Math.max(labels.length, previewRows(besideList)) <= bandRows;
   const spare = besideList - COLUMN_GAP;
   const questionColumns = isOnTop ? inner : Math.floor(spare * 0.45);
@@ -421,31 +444,36 @@ function drawForm(
   // why: a frame that would push the preview out of view costs more than it
   // tells, so the shortest bands go without it.
   const rowsAbovePreview = isWide ? 0 : topRows + labels.length;
-  const isFramed =
-    room.typed !== undefined ||
-    rowsAbovePreview + previewRows(previewColumns) <= bandRows;
-  const frame = isFramed
-    ? { borderStyle: "round", borderColor: "subtle", paddingX: 1 }
-    : {};
+  const isFramed = rowsAbovePreview + previewRows(previewColumns) <= bandRows;
+  const frame = isFull
+    ? part("subtle")
+    : isFramed
+      ? { borderStyle: "round", borderColor: "subtle", paddingX: 1 }
+      : {};
   const explanation = isTyping
     ? FREE_HINT
     : (question.options[focused]?.explanation ?? "");
 
   return (
-    <Box flexDirection="column" width={inner}>
+    <Box flexDirection="column" width={inner} gap={air} marginTop={air}>
       {tabs}
       <Box
         flexDirection={isOnTop ? "column" : "row"}
-        gap={isOnTop ? 0 : COLUMN_GAP}
+        gap={isOnTop ? air : COLUMN_GAP}
       >
-        <Box width={questionColumns}>
+        <Box width={questionColumns} {...part("claude")}>
           <Text bold>{question.question}</Text>
         </Box>
         <Box
           flexDirection={isWide ? "row" : "column"}
-          gap={isWide ? COLUMN_GAP : 0}
+          gap={isWide ? COLUMN_GAP : air}
         >
-          <Box flexDirection="column" width={listColumns}>
+          <Box
+            flexDirection="column"
+            width={listColumns}
+            gap={air}
+            {...part("subtle")}
+          >
             {list}
           </Box>
           {explanation !== "" && (
