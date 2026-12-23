@@ -1,5 +1,5 @@
 ---
-description: Review pending ai-memory write proposals of the current project against the code and the memory rule; one haiku explorer per proposal, user picks approve, correct or reject
+description: Review pending ai-memory write proposals of the current project against the code and the memory rule; one haiku explorer per proposal from 3 proposals up, user picks approve, correct or reject
 argument-hint: "[optional target path prefix filter, e.g. gotchas/]"
 disable-model-invocation: true
 ---
@@ -10,7 +10,7 @@ Goal: decide each pending ai-memory proposal (staged auto-improvement page) of c
    `ai-memory pending-writes list --status pending --json --limit 200`
    If `$ARGUMENTS` non-empty, keep only entries whose `target_path` starts with it. Zero entries → say so, stop.
 
-2. Per proposal, spawn one `Agent` with `subagent_type: explorer-specialist`, `model: haiku`. All in parallel, one message (batch of max 10 per message if more). Brief:
+2. Fewer than 3 proposals: check them yourself, following the brief below. 3 or more: per proposal, spawn one `Agent` with `subagent_type: explorer-specialist`, `model: haiku`. All in parallel, one message (batch of max 10 per message if more). Brief:
 
    ```
    Review pending ai-memory proposal <id> (target `<target_path>`, operation <operation>) against repo <project root>. Read-only: never run approve, reject, write-page or delete-page.

@@ -46,7 +46,7 @@ Apply these only where they help:
 
 - Add 1-3 input/output examples when the expected format is hard to describe.
 - Wrap pasted data in XML tags or code blocks, so it stays separate from the instructions.
-- State instructions positively: "answer in 3 sentences", not "don't be verbose".
+- State instructions positively: "answer only what was asked, in short paragraphs", not "don't be verbose".
 - Add "if information is missing, say so" when the task depends on facts that could be guessed.
 - Split work that is too big for one prompt into ordered steps (plan, review, execute).
 - Keep only relevant context, because noise degrades the result.
@@ -57,4 +57,4 @@ A colleague with no context must be able to execute the prompt without asking an
 
 ## 5. Answer
 
-Show the final prompt in a single code block, followed by at most 3 short lines on what you added or assumed. Mark any remaining unknown as `<fill in: ...>` inside the prompt.
+Show the final prompt in a single code block, followed by a short note on what you added or assumed. Mark any remaining unknown as `<fill in: ...>` inside the prompt.

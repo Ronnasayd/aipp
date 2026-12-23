@@ -395,9 +395,8 @@ skills:
   - sd-lean-planning
   description: Generate a lean feature plan with tlc-plan and an independent review,
     stopping at frozen, proof-backed checks with no task breakdown. Use when user
-    says 'lean plan', 'plan this feature lean', 'sd-lean-planning',
-    or wants one reviewed plan and obligations instead of a spec, design and task
-    list.
+    says 'lean plan', 'plan this feature lean', 'sd-lean-planning', or wants one reviewed
+    plan and obligations instead of a spec, design and task list.
 - name:
   - prd-from-codebase
   description: 'Generates a complete Product Requirements Document (PRD) in Markdown
@@ -1116,9 +1115,8 @@ skills:
   description: Generate a reviewed feature plan with tlc-spec-driven (spec, design,
     tasks), a persona pass on the spec before its approval, and an independent review
     against the code, with an optional requirements table and taskmaster registration.
-    Use when user says 'plan this feature step by step', 'help me plan
-    this properly', 'generate a plan for this problem', or 'walk through planning
-    this feature'.
+    Use when user says 'plan this feature step by step', 'help me plan this properly',
+    'generate a plan for this problem', or 'walk through planning this feature'.
 - name:
   - generate-pr-description
   description: Generate structured Pull Request descriptions from git diffs (staged

@@ -12,7 +12,7 @@ Arguments (optional): $ARGUMENTS
 ## 1. Understand the request
 
 - Find out what the user wants summarized: a PR, the current branch's changes, or a text. Do not confuse them.
-- If the request is ambiguous, resolve it from the conversation context (current branch, open PR cited in the session) and state the reading taken. If the user corrects it, redo the work without insisting on the previous reading.
+- If the request is ambiguous, resolve it from the conversation context (current branch, open PR cited in the session) and state the reading taken.
 
 ## 2. Resolve the PR and the base branch
 

@@ -1,5 +1,5 @@
 ---
-description: Audit durable ai-memory pages of the current project against the code; flags stale pages and pages that only restate the repo; one haiku explorer per page, user picks which to delete
+description: Audit durable ai-memory pages of the current project against the code; flags stale pages and pages that only restate the repo; one haiku explorer per page from 3 pages up, user picks which to delete
 argument-hint: "[optional path prefix filter, e.g. gotchas/]"
 disable-model-invocation: true
 ---
@@ -10,7 +10,7 @@ Goal: find durable ai-memory pages of current project that are no longer true vs
    `ai-memory search "rules OR rule OR feedback OR gotcha OR gotchas OR procedure OR procedures OR note OR notes OR decision OR decisions OR preference OR preferences OR bug OR bugs OR concept OR concepts OR reference OR references OR tool OR tools" --json -n 200`
    Keep paths starting with: `rules/ _rules/ gotchas/ procedures/ feedback notes/ decisions/ preferences/ bugs/ concepts/ reference/ tools/`. Dedupe. Skip `sessions/`. If `$ARGUMENTS` non-empty, keep only paths starting with it. Zero pages → say so, stop.
 
-2. Per page, spawn one `Agent` with `subagent_type: explorer-specialist`, `model: haiku`. All in parallel, one message (batch of max 10 per message if more). Brief:
+2. Fewer than 3 pages: check them yourself, following the brief below. 3 or more: per page, spawn one `Agent` with `subagent_type: explorer-specialist`, `model: haiku`. All in parallel, one message (batch of max 10 per message if more). Brief:
 
    ```
    Audit ai-memory page `<path>` against repo <project root>. Read-only.

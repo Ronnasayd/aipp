@@ -3,7 +3,7 @@ effort: low
 disable-model-invocation: true
 ---
 
-Thoroughly analyze the changes and create a clear, concise commit message following the _Conventional Commits_ format. Do not start the commit message with anything other than: feat, fix, docs, style, refactor, perf, test, or chore. Do not include emojis. Ensure the message accurately reflects the changes made.
+Read the changes and write a commit message for them in the _Conventional Commits_ format. The type is one of: feat, fix, docs, style, refactor, perf, test, chore. No emojis.
 
 If the changes introduce a breaking change (API removed/renamed, behavior change that breaks existing callers, incompatible config/schema change), signal it in combined mode: add `!` right after the type/scope and before the `:`, AND add a `BREAKING CHANGE: <description>` footer explaining what broke and how to migrate. Example:
 

@@ -2,4 +2,4 @@
 disable-model-invocation: true
 ---
 
-Write a step-by-step account of how you arrived at this final result. Write in an impersonal and generic way, so that this step-by-step process can be reused or transformed into a skill in the future.
+Write a reusable procedure for the task completed in this conversation: the ordered steps, the commands and checks each one used, and the pitfalls worth avoiding. Keep it impersonal and generic, so it can be reused or turned into a skill later.
