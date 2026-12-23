@@ -585,6 +585,24 @@ for (const leave of ["key", "press"] as const) {
   });
 }
 
+test("one chord presses the button of either site, and both name it", async ($, on) => {
+  const beneath = engine(on);
+  const answer = ask($, [QUESTION]);
+  const { ui, full } = await expand($, beneath);
+  const there = (await ui.find({ key: "expand" }))?.props as any;
+  const back = (await full.find({ key: "back" }))?.props as any;
+
+  expect(there.action).toBe("app:cycleDiffBase");
+  expect(back.action).toBe(there.action);
+  expect(there.label).toContain("Ctrl+X B");
+  expect(back.label).toContain("Ctrl+X B");
+
+  await full.unmount();
+  await ui.press({ key: "opt-0" });
+  await answer;
+  await ui.unmount();
+});
+
 test("several questions are answered from the full pane", async ($, on) => {
   const beneath = engine(on);
   const answer = ask($, [{ ...QUESTION, multiSelect: true }, SECOND]);

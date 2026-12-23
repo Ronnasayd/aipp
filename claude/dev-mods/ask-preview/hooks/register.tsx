@@ -32,10 +32,15 @@ const REPEAT_GUARD_MS = 300;
 const SEAT_TIMEOUT_MS = 1000;
 const PANE = "ask-preview";
 const PANE_TITLE = "Pergunta";
-const EXPAND_LABEL = "Expandir";
+// why: only a press earns the full seat, a `ui.key` hook does not, and a chord
+// presses a Button through an engine action alone. This one belongs to the diff
+// panel, and its default chord is Ctrl+X B.
+const TOGGLE_ACTION = "app:cycleDiffBase";
+const EXPAND_LABEL = "Expandir (Ctrl+X B)";
 const BACK_KEY = "e";
-const BACK_LABEL = "Voltar (Esc cancela a pergunta)";
-const NOT_FULL = "A tela cheia só abre com o Claude Code em modo fullscreen.";
+const BACK_LABEL = "Voltar (ou Ctrl+X B; Esc cancela a pergunta)";
+const NOT_FULL =
+  "A tela cheia só abre em modo fullscreen e com o prompt vazio.";
 const FREE_LABEL = "Outra resposta…";
 const FREE_HINT = "Digite a resposta no prompt e tecle Enter.";
 const FREE_PLACEHOLDER = "Digite a resposta";
@@ -637,6 +642,7 @@ export const register: Register = (on) => {
           <Button
             key="expand"
             label={EXPAND_LABEL}
+            action={TOGGLE_ACTION}
             plain
             onPress={() => void expand($)}
           />
@@ -668,6 +674,7 @@ export const register: Register = (on) => {
               key="back"
               label={BACK_LABEL}
               hotkey={BACK_KEY}
+              action={TOGGLE_ACTION}
               plain
               dimColor
               onPress={() => collapse($)}
