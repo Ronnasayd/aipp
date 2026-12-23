@@ -34,6 +34,24 @@ const mirror = async (
 const spent = (u: TurnUsage) =>
   u.input_tokens + u.output_tokens + u.cache_creation_input_tokens;
 
+const contextOf = (u: TurnUsage) =>
+  u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens;
+
+// why: each model has its own prompt cache, so a switch re-reads the whole context uncached; past this size it asks
+const ASK_TOKENS = 100_000;
+
+const readAskTokens = async ($: EngineInterface) => {
+  const raw = (await $.env.get("SKILL_MODE_ENFORCE_ASK_TOKENS"))?.trim();
+  const limit = raw ? Number(raw) : NaN;
+  return limit >= 0 ? limit : ASK_TOKENS;
+};
+
+// why: tokens is absent until the first response (fresh, resumed or compacted session); the local estimate covers that gap
+const readMainContext = async ($: EngineInterface) =>
+  (await $.session.usage()).context.tokens ??
+  (await $.session.usage({ breakdown: "summary" })).context.breakdown
+    ?.totalTokens;
+
 type Meter = { tokens?: number };
 
 type Level = Exclude<TurnStepInput["effort"], number | undefined>;
@@ -70,7 +88,10 @@ export const register: Register = (on) => {
   const stack: Pin[] = [];
   const top = (loop: string) => stack.findLast((p) => p.loop === loop);
   // why: a subagent's model and effort are only visible on its steps; the main loop reads the session instead
-  const seen = new Map<string, { model: string; effort?: Level }>();
+  const seen = new Map<
+    string,
+    { model: string; effort?: Level; context?: number }
+  >();
   // hazard: skill.prompt carries no agentId; the Skill tool's tool.call does, and expands the prompt inside next()
   // ponytail: one slot, so two loops calling Skill at the same instant may swap pins; key by tool_use_id if seen
   let caller = MAIN;
@@ -111,8 +132,10 @@ export const register: Register = (on) => {
         : seen.get(loop);
     const nowModel = below?.model ?? current?.model;
     const nowEffort = below?.effort ?? current?.effort;
+    const modelChange =
+      wanted && !sameModel(wanted, nowModel) && `model ${wanted}`;
     const change = [
-      wanted && !sameModel(wanted, nowModel) && `model ${wanted}`,
+      modelChange,
       level && level !== nowEffort && `effort ${level}`
     ]
       .filter(Boolean)
@@ -122,16 +145,35 @@ export const register: Register = (on) => {
       stack.push({ ...inherited, refused: below?.refused, skill: e.skill });
       return next(e);
     }
+    const auto = !!(await $.env.get("SKILL_MODE_ENFORCE_AUTO"));
+    let warning = "";
+    if (modelChange) {
+      const context = await (
+        loop === MAIN
+          ? readMainContext($)
+          : Promise.resolve(seen.get(loop)?.context)
+      ).catch(() => undefined);
+      if (context === undefined || context > (await readAskTokens($))) {
+        const size =
+          context === undefined
+            ? "the whole conversation"
+            : `~${Math.round(context / 1000)}k tokens`;
+        warning = ` Switching re-reads ${size} without cache.`;
+      }
+    }
+    // why: SKILL_MODE_ENFORCE_AUTO set to any non-empty value opts out of the consent dialog, except for a costly model switch
     // why: ask rejects when dismissed and under -p; with no consent the loop keeps what it was serving
-    // why: SKILL_MODE_ENFORCE_AUTO set to any non-empty value opts out of the per-skill consent dialog
-    const answer = (await $.env.get("SKILL_MODE_ENFORCE_AUTO"))
-      ? "Yes"
-      : await $.ui
-          .ask(`Skill ${e.skill} requests ${change}. Apply for this turn?`, [
-            "Yes",
-            "No"
-          ])
-          .catch(() => undefined);
+    const answer =
+      auto && !warning
+        ? "Yes"
+        : await $.ui
+            .ask(
+              `Skill ${e.skill} requests ${auto ? modelChange : change}.${warning} Apply for this turn?`,
+              ["Yes", "No"]
+            )
+            .catch(() => undefined);
+    // invariant: under AUTO the dialog covers the model only, so a refusal still applies the effort
+    const kept = auto && level ? { effort: level, skill: e.skill } : undefined;
     stack.push(
       answer === "Yes"
         ? {
@@ -140,7 +182,7 @@ export const register: Register = (on) => {
             effort: level ?? below?.effort,
             skill: e.skill
           }
-        : { ...inherited, skill: below?.skill, refused: true }
+        : { ...inherited, skill: below?.skill, ...kept, refused: true }
     );
     return next(e);
   });
@@ -169,7 +211,7 @@ export const register: Register = (on) => {
       }
       const model = pin?.model ?? e.model;
       const effort = pin?.effort ?? (isLevel(e.effort) ? e.effort : undefined);
-      seen.set(loop, { model, effort });
+      seen.set(loop, { ...seen.get(loop), model, effort });
       const fork = forks.get(loop);
       const show = fork
         ? (t?: number) =>
@@ -180,7 +222,10 @@ export const register: Register = (on) => {
       const input = pin
         ? { ...e, model, ...(pin.effort && { effort: pin.effort }) }
         : e;
-      return yield* metered(input, show, pin ?? fork);
+      const result = yield* metered(input, show, pin ?? fork);
+      if (result.usage)
+        seen.set(loop, { model, effort, context: contextOf(result.usage) });
+      return result;
     }
     // hazard: a typed /skill reaches this step with the engine's own override on e, so a refusal must undo it
     const model =

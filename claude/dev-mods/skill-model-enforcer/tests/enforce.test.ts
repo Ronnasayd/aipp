@@ -19,6 +19,7 @@ function engine($: Harness[0], on: Harness[1]) {
   const stored: { effortLevel?: string } = { effortLevel: SESSION_EFFORT };
   const env: Record<string, string> = {};
   const cost = { usage: null as Record<string, number | string> | null };
+  const context: { tokens?: number; estimate?: number } = { tokens: 1000 };
   on("env.get", (_, e) => ({ value: env[e.name] }));
   on("settings.read", () => ({ value: stored }) as never);
   on("tool.call", { tool: "AskUserQuestion" }, (_$, e) => {
@@ -34,6 +35,18 @@ function engine($: Harness[0], on: Harness[1]) {
   });
   on("session.id", () => ({ value: "s1" }));
   on("session.model", () => ({ value: SESSION_MODEL }));
+  on("session.usage", (_, e) => ({
+    value: {
+      context: {
+        tokens: context.tokens,
+        window: 1_000_000,
+        ...(e.breakdown &&
+          context.estimate !== undefined && {
+            breakdown: { totalTokens: context.estimate }
+          })
+      }
+    } as never
+  }));
   on("fs.write", (_, e) => ((files[e.path] = e.text), { value: undefined }));
   on("skill.prompt", (_$, e) => ({ text: e.text }));
   on("turn.complete", () => ({ text: "" }));
@@ -101,6 +114,7 @@ function engine($: Harness[0], on: Harness[1]) {
     stored,
     env,
     cost,
+    context,
     skill,
     subagentSkill,
     step,
@@ -426,6 +440,111 @@ test("SKILL_MODE_ENFORCE_AUTO applies the override without asking", async ($, on
   expect(asks).toEqual([]);
   expect(served).toEqual(["haiku"]);
   expect(efforts).toEqual(["low"]);
+});
+
+test("SKILL_MODE_ENFORCE_AUTO still asks before a model switch over a large context", async ($, on) => {
+  const { asks, env, context, served, efforts, skill, step } = engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  context.tokens = 218_400;
+
+  await skill({ model: "haiku", effort: "low" });
+  await step(0);
+
+  expect(asks).toEqual([
+    "Skill probe requests model haiku. Switching re-reads ~218k tokens without cache. Apply for this turn?"
+  ]);
+  expect(served).toEqual(["haiku"]);
+  expect(efforts).toEqual(["low"]);
+});
+
+test("refusing a costly switch under SKILL_MODE_ENFORCE_AUTO keeps the skill's effort", async ($, on) => {
+  const { applied, dialog, env, context, served, efforts, skill, step } =
+    engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  context.tokens = 218_400;
+
+  for (const reply of ["No", undefined]) {
+    dialog.reply = reply;
+    await skill({ model: "haiku", effort: "low" });
+    applied.model = "haiku";
+    await step(0);
+  }
+
+  expect(served).toEqual([SESSION_MODEL, SESSION_MODEL]);
+  expect(efforts).toEqual(["low", "low"]);
+});
+
+test("SKILL_MODE_ENFORCE_AUTO never asks for an effort change alone", async ($, on) => {
+  const { asks, env, context, efforts, skill, step } = engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  context.tokens = 500_000;
+
+  await skill({ model: "opus", effort: "low" });
+  await step(0);
+
+  expect(asks).toEqual([]);
+  expect(efforts).toEqual(["low"]);
+});
+
+test("SKILL_MODE_ENFORCE_ASK_TOKENS moves the limit and a bad value keeps 100k", async ($, on) => {
+  const { asks, env, context, skill, complete } = engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  const asked = async (tokens: number, limit?: string) => {
+    if (limit === undefined) delete env.SKILL_MODE_ENFORCE_ASK_TOKENS;
+    else env.SKILL_MODE_ENFORCE_ASK_TOKENS = limit;
+    context.tokens = tokens;
+    asks.length = 0;
+    await skill({ model: "haiku" });
+    await complete();
+    return asks.length === 1;
+  };
+
+  expect(await asked(100_000)).toBe(false);
+  expect(await asked(100_001)).toBe(true);
+  expect(await asked(5_000, "4000")).toBe(true);
+  expect(await asked(150_000, "200000")).toBe(false);
+  expect(await asked(1, "0")).toBe(true);
+  for (const bad of ["", " ", "abc", "-1", "100k"]) {
+    expect(await asked(100_000, bad)).toBe(false);
+    expect(await asked(100_001, bad)).toBe(true);
+  }
+});
+
+test("before the first response the engine's estimate decides", async ($, on) => {
+  const { asks, env, context, skill, complete } = engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  context.tokens = undefined;
+
+  context.estimate = 25_000;
+  await skill({ model: "haiku" });
+  await complete();
+  expect(asks).toEqual([]);
+
+  context.estimate = 150_000;
+  await skill({ model: "haiku" });
+  await complete();
+  expect(asks[0]).toContain("~150k tokens");
+
+  context.estimate = undefined;
+  await skill({ model: "haiku" });
+  expect(asks[1]).toContain("re-reads the whole conversation without cache");
+});
+
+test("a subagent's skill is judged by the subagent's own context", async ($, on) => {
+  const { asks, env, cost, context, subagentSkill, step } = engine($, on);
+  env.SKILL_MODE_ENFORCE_AUTO = "1";
+  context.tokens = 500_000;
+
+  cost.usage = USAGE;
+  await step(0, "a1");
+  await subagentSkill("a1", { model: "haiku" });
+  expect(asks).toEqual([]);
+
+  context.tokens = 1000;
+  cost.usage = { ...USAGE, cache_read_input_tokens: 120_000 };
+  await step(0, "a2");
+  await subagentSkill("a2", { model: "haiku" });
+  expect(asks[0]).toContain("~120k tokens");
 });
 
 test("an empty SKILL_MODE_ENFORCE_AUTO still asks", async ($, on) => {
