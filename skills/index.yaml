@@ -274,6 +274,15 @@ skills:
     "which files actually need tests", "reduce coverage noise", "why is coverage low",
     "exclude files from coverage", or asks to review/clean up `collectCoverageFrom`.
 - name:
+  - errors-improve
+  description: Report what keeps going wrong in the current project across sessions
+    (repeated tool failures, Harness blocks, answers that rejected the recommended
+    option) and propose the strongest provable fix for each, changing nothing. Use
+    when user says '/errors-improve', 'what keeps failing', 'what should we improve
+    in the harness', 'o que podemos melhorar', or 'quais erros se repetem'. Do NOT
+    use for a retrospective of one finished task (auto-improve) or to turn repeated
+    manual workflows into skills (extract-automation-candidates).
+- name:
   - quality-gate
   description: Run or explain the ratchet-style quality gate (scripts/quality-gate.js)
     for Node/TS projects — lint violations, code duplication %, test coverage %, and

@@ -66,6 +66,8 @@ Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-spec
 | `/readonly`                 | Toggle readonly mode, which blocks edits and write-capable commands                                                                                                                                                          |
 | `/step-by-step.prompt`      | Write up how a result was reached, reusable as a skill later                                                                                                                                                                 |
 
+`/errors-improve` is a skill, not a command. It reports the repeated tool failures, Harness blocks and rejected recommendations of the current project, with a proposed fix for each, and changes nothing. You start it yourself; the agent never runs it on its own.
+
 The full list is the `commands/` directory. `/save-session-memory` and `/verify-hook` are retired and live only in `legacy/commands/`.
 
 `/readonly` works two ways: while its marker file exists, an inline PreToolUse hook in `claude/settings.json` blocks Write, Edit, MultiEdit and NotebookEdit; and the command writes a Bash deny list into the project's local Claude settings. See `commands/readonly.md`.

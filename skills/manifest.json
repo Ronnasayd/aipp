@@ -357,6 +357,10 @@
     "skill_md": "dynamic-programming-analysis/SKILL.md",
     "files": ["references/example.md", "references/response-template.md"]
   },
+  "errors-improve": {
+    "skill_md": "errors-improve/SKILL.md",
+    "files": ["scripts/improve_report.py", "scripts/test_improve_report.py"]
+  },
   "event-storming": {
     "skill_md": "event-storming/SKILL.md",
     "files": []

@@ -39,7 +39,7 @@ To verify that a hook works end to end, run the `/verify-hook` command with the 
 ## Running tests
 
 ```sh
-uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/spec-to-requirements-table/scripts
+uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/errors-improve/scripts skills/spec-to-requirements-table/scripts
 ```
 
 This is the same set of tests that CI runs ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).

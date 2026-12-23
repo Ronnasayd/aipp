@@ -69,6 +69,7 @@
     "dev-integration-env": false,
     "document-summarizer": false,
     "dynamic-programming-analysis": false,
+    "errors-improve": false,
     "event-storming": false,
     "everything-claude-code:agent-architecture-audit": false,
     "everything-claude-code:agent-harness-construction": false,
