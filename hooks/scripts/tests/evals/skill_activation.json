@@ -56,9 +56,13 @@
       "name": "dedup_suppresses_repeat_within_window",
       "input": {
         "prompt": "how do I resolve git merge conflicts",
-        "session_id": "evalmerge"
+        "session_id": "evaldedup"
       },
-      "expect_output": false
+      "expect_output": null,
+      "reject_pattern": "resolve-merge-conflicts",
+      "cache_files": ["/tmp/skill-rec-log-{short_id}.json"],
+      "seed_suggested": ["resolve-merge-conflicts"],
+      "requires": [".claude/skills/skills.db"]
     }
   ]
 }

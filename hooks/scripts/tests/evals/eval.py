@@ -22,10 +22,13 @@ mode "stdout" (hooks that print JSON/context to stdout, always exit 0):
                      from the runner environment (AI_PROJECT_ROOT_DIR defaults
                      to the repo root)
     raw_stdin       optional str sent verbatim instead of json.dumps(input)
-    expect_output   bool, required
+    expect_output   bool, required; null accepts both empty and non-empty stdout
     expect_pattern  optional substr required in stdout
+    reject_pattern  optional substr that must not be in stdout
     cache_files     optional list[str] of cache file paths (supports "{session_id}"
                      and "{short_id}" placeholders) to delete before running
+    seed_suggested  optional list[str] of skill names written to the first
+                     cache file as suggested just now
 
 Any mode:
     requires        optional list[str] of repo-relative paths the case reads
@@ -33,6 +36,7 @@ Any mode:
                      skips the case when one is missing, as in CI
 """
 
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -165,6 +169,14 @@ def run_stdout_case(hook_path: Path, case: dict) -> tuple[bool, str]:
     for template in case.get("cache_files", []):
         path = Path(template.format(session_id=session_id, short_id=session_id[:8]))
         path.unlink(missing_ok=True)
+    if "seed_suggested" in case:
+        seed_path = case["cache_files"][0].format(
+            session_id=session_id, short_id=session_id[:8]
+        )
+        now = datetime.now().isoformat()
+        Path(seed_path).write_text(
+            json.dumps(dict.fromkeys(case["seed_suggested"], now)), encoding="utf-8"
+        )
 
     stdin_data = (
         case["raw_stdin"]
@@ -200,12 +212,13 @@ def run_stdout_case(hook_path: Path, case: dict) -> tuple[bool, str]:
             False,
             f"expected non-empty stdout, got empty (stderr={proc.stderr.strip()!r})",
         )
-    if not expect_output and stdout:
+    if expect_output is False and stdout:
         return False, f"expected empty stdout, got {stdout!r}"
 
-    pattern = case.get("expect_pattern")
-    if pattern and pattern not in stdout:
-        return False, f"expected stdout to contain {pattern!r}, got {stdout!r}"
+    for key, wanted in (("expect_pattern", True), ("reject_pattern", False)):
+        pattern = case.get(key)
+        if pattern and (pattern in stdout) is not wanted:
+            return False, f"{key} {pattern!r} not satisfied, got {stdout!r}"
 
     return True, ""
 
