@@ -23,7 +23,7 @@ flowchart TD
     offer optional requirements table
     STOP for approval"]
     Ap --> K["5. /tlc-implement: write checks.md
-    /sd-review-spec report-only: criterion-to-check
+    /sd-review-spec report-only: criterion-to-check (not short path)
     validate_checks.py exits 0, checks frozen"]
     K --> G["6. Evaluate durable memory
     /ai-memory-durable-pages"]

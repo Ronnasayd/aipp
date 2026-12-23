@@ -12,7 +12,8 @@ flowchart TD
     C -- yes --> C2["/spec-to-requirements-table"]
     C -- no --> V
     C2 --> V["3. /sd-review-spec + original request
-    round 1 → fixes → round 2 (fresh verifiers)"]
+    round 1 → fixes → round 2 (fresh verifiers)
+    validate_spec.py + validate_tasks.py after fixes"]
     V --> V2{"High after round 2?"}
     V2 -- yes --> X([BLOCKED / TRIED / NEED
     accept / one more round / back to drafting])

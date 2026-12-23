@@ -23,7 +23,8 @@ rules:
   - id: checks-review
     require:
       - file(.specs/features/*/review/checks-review.md)
-    step: 5. /sd-review-spec report-only criterion-to-check review
+    skippable: true
+    step: 5. /sd-review-spec report-only criterion-to-check review (not short path)
   - id: memory
     require:
       - "skill(ai-memory-durable-pages) | command(ai-memory write-page)

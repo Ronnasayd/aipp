@@ -6,6 +6,7 @@ flowchart TD
     B -->|Missing or red checks| Z1[Report & stop:<br/>run sd-lean-planning]
     B -->|Build line red before any change| Z2[Tell the user & stop]
     B -->|OK| C[Invoke tlc-implement<br/>read build.md + verify.md]
+    B -->|Build line red when resuming:<br/>fix it first| C
     C --> D[Build a slice: tests from checks, code<br/>one-way door: + caveman:migration]
     D --> E[Slice proofs green]
     E --> G[Commit slice]
