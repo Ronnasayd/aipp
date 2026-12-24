@@ -26,7 +26,7 @@ jobs:
       - name: Run pytest
         id: pytest
         shell: bash
-        run: uv run pytest scripts/ hooks/scripts lefthook/scripts skills/errors-improve/scripts skills/spec-to-requirements-table/scripts -q 2>&1 | tee pytest.log
+        run: uv run pytest scripts/ hooks/scripts lefthook/scripts skills/errors-improve/scripts skills/narrated-demo/scripts skills/spec-to-requirements-table/scripts -q 2>&1 | tee pytest.log
       - name: Write CI report
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:

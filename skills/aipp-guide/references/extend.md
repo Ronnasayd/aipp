@@ -65,7 +65,7 @@ Each enabled skill costs its description in every session, so default to `false`
 
 ## Test
 
-- Everything CI runs (`.github/workflows/tests.yml`): `uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/errors-improve/scripts skills/spec-to-requirements-table/scripts`
+- Everything CI runs (`.github/workflows/tests.yml`): `uv run --with pytest pytest scripts/ hooks/scripts lefthook/scripts skills/errors-improve/scripts skills/narrated-demo/scripts skills/spec-to-requirements-table/scripts`
 - MCP servers live in `src/`, with their own `uv` project (`cd src && uv sync`).
 
 The repo requires a failing test first where a test suite exists.

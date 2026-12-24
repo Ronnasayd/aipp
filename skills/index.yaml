@@ -191,6 +191,17 @@ skills:
     latest diff", or "update the README after this PR". Also triggers when a git diff,
     patch, or modified file is provided and docs need to stay in sync.
 - name:
+  - narrated-demo
+  description: 'Record a narrated tutorial video of a feature or fix just made in
+    a web app: reads the diff, writes a step-by-step script, generates natural speech
+    locally (Kokoro, pt-BR by default), drives the browser with Playwright and outputs
+    an mp4 with voice, step titles and captions. No Docker, no paid API. Use when
+    user says ''gravar vídeo narrado'', ''vídeo tutorial dessa feature'', ''vídeo
+    explicando a correção'', ''demo com narração'', ''narrated demo'', ''tutorial
+    video with voiceover'', or ''walkthrough video of this feature''. Do NOT use for
+    a silent recording of a real desktop with telemetry (demo), or for browser tests
+    that need no video (playwright-skill).'
+- name:
   - sd-review-spec
   description: Review and correct a feature's spec documents (spec.md, design.md,
     tasks.md, plan.md, checks.md, requirements.md, context-map.md, ADRs) by verifying
