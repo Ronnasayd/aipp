@@ -160,6 +160,7 @@
     "mermaid-erd": false,
     "modular-monolith-decomposer": false,
     "mutation-survivor-triage": false,
+    "narrated-demo": false,
     "opencv": false,
     "orchestrate": false,
     "plan-generator": false,

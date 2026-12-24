@@ -68,6 +68,8 @@ Enabled by default: `developer-specialist`, `planner-specialist`, `reviewer-spec
 
 `/errors-improve` is a skill, not a command. It reports the repeated tool failures, Harness blocks and rejected recommendations of the current project, with a proposed fix for each, and changes nothing. You start it yourself; the agent never runs it on its own.
 
+`/narrated-demo` is also a skill. It records a tutorial video of a feature or fix in a web app, with local text-to-speech narration, step titles and captions, into `.demos/<name>/`. Use `/demo` instead for a silent recording of a real desktop.
+
 The full list is the `commands/` directory. `/save-session-memory` and `/verify-hook` are retired and live only in `legacy/commands/`.
 
 `/readonly` works two ways: while its marker file exists, an inline PreToolUse hook in `claude/settings.json` blocks Write, Edit, MultiEdit and NotebookEdit; and the command writes a Bash deny list into the project's local Claude settings. See `commands/readonly.md`.

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" />
+  <title>Carrinho</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        18px/1.5 system-ui,
+        sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    header {
+      background: #1e3a8a;
+      color: #fff;
+      padding: 20px 64px;
+      font-size: 24px;
+      font-weight: 700;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 440px;
+      gap: 32px;
+      max-width: 1360px;
+      margin: 48px auto;
+      padding: 0 32px;
+    }
+    section {
+      background: #fff;
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 1px 4px #0002;
+    }
+    h2 {
+      margin: 0 0 20px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 16px 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .total {
+      font-size: 26px;
+      font-weight: 700;
+      border: 0;
+    }
+    .coupon {
+      display: flex;
+      gap: 12px;
+      margin: 24px 0 8px;
+    }
+    label {
+      display: block;
+      margin-top: 20px;
+      font-weight: 600;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      font: inherit;
+      padding: 12px;
+      border: 1px solid #9ca3af;
+      border-radius: 8px;
+    }
+    button {
+      font: inherit;
+      font-weight: 600;
+      padding: 12px 20px;
+      border: 0;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+    }
+    [role="status"] {
+      min-height: 28px;
+    }
+    .ok {
+      color: #047857;
+    }
+    .bad {
+      color: #b91c1c;
+    }
+  </style>
+  <header>Loja Exemplo</header>
+  <main>
+    <section>
+      <h2>Seu carrinho</h2>
+      <div class="row"><span>Teclado mecânico</span><span>R$ 320,00</span></div>
+      <div class="row"><span>Mouse sem fio</span><span>R$ 180,00</span></div>
+    </section>
+    <section>
+      <h2>Resumo</h2>
+      <div class="row"><span>Subtotal</span><span>R$ 500,00</span></div>
+      <div class="row" id="discount" hidden style="display: none">
+        <span>Desconto</span><span class="ok">− R$ 100,00</span>
+      </div>
+      <form>
+        <label for="code">Cupom</label>
+        <div class="coupon">
+          <input id="code" autocomplete="off" /><button>Aplicar</button>
+        </div>
+        <div role="status"></div>
+      </form>
+      <div class="row total">
+        <span>Total</span><span id="total">R$ 500,00</span>
+      </div>
+    </section>
+  </main>
+  <script>
+    document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const valid =
+        document.querySelector("#code").value.trim().toUpperCase() ===
+        "NATAL20";
+      const status = document.querySelector("[role=status]");
+      status.textContent = valid
+        ? "Cupom aplicado: 20% de desconto"
+        : "Cupom inválido ou expirado";
+      status.className = valid ? "ok" : "bad";
+      document.querySelector("#discount").style.display = valid
+        ? "flex"
+        : "none";
+      document.querySelector("#total").textContent = valid
+        ? "R$ 400,00"
+        : "R$ 500,00";
+    });
+  </script>
+</html>

@@ -783,6 +783,15 @@
     "skill_md": "mutation-survivor-triage/SKILL.md",
     "files": ["references/example-and-troubleshooting.md"]
   },
+  "narrated-demo": {
+    "skill_md": "narrated-demo/SKILL.md",
+    "files": [
+      "assets/example/demo.py",
+      "assets/example/index.html",
+      "scripts/narrated_demo.py",
+      "scripts/test_narrated_demo.py"
+    ]
+  },
   "opencv": {
     "skill_md": "opencv/SKILL.md",
     "files": []
