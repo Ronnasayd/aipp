@@ -75,9 +75,10 @@ def test_frame_durations_holds_first_frame_from_start_when_it_arrives_late():
     assert nd.frame_durations([("a", 10.4)], start=10.0, end=12.0) == [("a", 2.0)]
 
 
-def test_frame_durations_without_frames_fails():
+@pytest.mark.parametrize("frames", [[], [("late", 13.0)], [("late", 14.0)]])
+def test_frame_durations_without_visible_frames_fails(frames):
     with pytest.raises(nd.DemoError, match="no frames"):
-        nd.frame_durations([], start=0.0, end=1.0)
+        nd.frame_durations(frames, start=10.0, end=13.0)
 
 
 def test_build_track_places_clips_at_their_offsets(tmp_path):

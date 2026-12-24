@@ -183,14 +183,14 @@ def frame_durations(
         Frame names with their seconds on screen.
 
     Raises:
-        DemoError: If there are no frames.
+        DemoError: If no frame arrives before the end.
     """
-    if not frames:
-        raise DemoError("the browser delivered no frames")
     # why: the browser only sends a frame on repaint, so the last one before
     # start is still what the viewer sees at start.
     before = [frame for frame in frames if frame[1] <= start][-1:]
     visible = before + [frame for frame in frames if start < frame[1] < end]
+    if not visible:
+        raise DemoError("the browser delivered no frames during the recording")
     begins = [start] + [stamp for _, stamp in visible[1:]]
     ends = [*begins[1:], end]
     return [
@@ -443,6 +443,7 @@ def encode(
     subprocess.run(command, check=True)  # noqa: S603 -- fixed argv
 
 
+# why: one linear pipeline; a helper would only take most of these locals as arguments.
 def produce(script: Path) -> None:  # pylint: disable=too-many-locals
     """Turn a demo script into a video and captions next to it.
 
