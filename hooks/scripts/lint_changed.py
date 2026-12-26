@@ -31,6 +31,8 @@ from utils import (
 )
 
 logger = get_hooks_logger("LintChanged")
+# why: git escapes non-ASCII paths by default, and an escaped path matches no file.
+_GIT = "git -c core.quotePath=false"
 # Always skipped; `--ignore GLOB` adds to these.
 DEFAULT_IGNORE = (
     "legacy/**",
@@ -50,7 +52,7 @@ _LINT_DISPATCH: dict[str, Callable[..., dict]] = {
 
 def _porcelain_paths(project_root: str) -> set[str]:
     """Paths from `git status --porcelain`, relative to project_root."""
-    result = run_command_cwd("git status --porcelain", cwd=project_root)
+    result = run_command_cwd(f"{_GIT} status --porcelain", cwd=project_root)
     if not result["success"]:
         return set()
     paths = set()
@@ -70,7 +72,7 @@ def _porcelain_paths(project_root: str) -> set[str]:
 def _staged_paths(project_root: str) -> set[str]:
     """Paths staged for commit (added/copied/modified), relative to project_root."""
     result = run_command_cwd(
-        "git diff --cached --name-only --diff-filter=ACM", cwd=project_root
+        f"{_GIT} diff --cached --name-only --diff-filter=ACM", cwd=project_root
     )
     if not result["success"]:
         return set()
@@ -95,12 +97,12 @@ def _paths_since(project_root: str, base: str) -> set[str] | None:
     Returns None when `git diff` fails (e.g. unknown ref).
     """
     diff = run_command_cwd(
-        f"git diff --name-only --diff-filter=d {shlex.quote(base)}", cwd=project_root
+        f"{_GIT} diff --name-only --diff-filter=d {shlex.quote(base)}", cwd=project_root
     )
     if not diff["success"]:
         return None
     untracked = run_command_cwd(
-        "git ls-files --others --exclude-standard", cwd=project_root
+        f"{_GIT} ls-files --others --exclude-standard", cwd=project_root
     )
     lines = diff["output"].splitlines() + untracked["output"].splitlines()
     return {line.strip() for line in lines if line.strip()}
