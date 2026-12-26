@@ -7,11 +7,9 @@ applyTo: "**/*"
 
 - User question → interactive tool, never plain text. Claude: `AskUserQuestion`. Many questions: `grilling` skill. Rule = HOW to ask; WHEN to ask: High impact (see Spec roles) → always, whatever the harness posture; otherwise harness posture. Every needed question (incl. a BLOCKED `NEED` requiring user decision) → `AskUserQuestion`.
 
-- `AskUserQuestion` must be fully contextualized, never terse. Question body: explain _why_ asked (what found in code, what trade-off) before choice. Option `description`: what picking it does/causes — not label restated. No truncated question/option text; full explanation every time. `header` ≤ 12 chars, `label` ≤ 5 words; full text goes in question body and `description`.
+- `AskUserQuestion` content: fully contextualized, never terse or truncated. Question body: _why_ asked (what found in code, trade-off) before choice; renders no Markdown → no code refs. `header` ≤ 12 chars, `label` ≤ 5 words. Every option: `description` (what picking it causes, not label restated) + `preview` (renders Markdown; hides `description`, so repeats its content): context, clickable code refs, expanded acronyms, few lines. No `preview`, its content and plain `file:line` refs go in `description`, when: `multiSelect: true`; call rejected because of `preview` (terminal without `ask-preview` mod) → resend without it.
 
-- Code refs in user replies → make any relevant term (symbol, file, acronym, concept) a clickable link to the line it refers to: `[term](vscode://file/<abs path>:line)`. Link text is free (not only `file:line`); many links allowed. `AskUserQuestion` question body renders no Markdown (links not clickable) → no code refs there; refs go in option `preview`.
-
-- `AskUserQuestion` → every option carries `preview` (renders Markdown, links clickable): option context, code refs as clickable links per rule above, expanded acronyms, few lines. Preview layout hides `description`, so preview repeats its content; `description` still required. Two exceptions → no `preview`, its content and plain `file:line` refs go in `description`: `multiSelect: true` (`preview` not supported there); call rejected because of `preview` (terminal without `ask-preview` mod) → resend without it.
+- Code refs in user replies → make any relevant term (symbol, file, acronym, concept) a clickable link to its line: `[term](vscode://file/<abs path>:line)`. Link text free; many links allowed.
 
 - User asks question → answer only. No code change without explicit user authorization. Question implying a change ("shouldn't X do Y?") → still a question: answer, then offer the change; never apply it without explicit go-ahead.
 
@@ -19,11 +17,9 @@ applyTo: "**/*"
 
 - Modify component/screen → run Playwright (or similar E2E) tests before finalizing.
 
-- Touched files: fix all lint/type/test errors, incl. pre-existing (Grind gate enforces: `lint_changed.py`, `test_changed.py`).
+- Touched files: fix all lint/type/test errors, incl. pre-existing, in own commit (Grind gate enforces: `lint_changed.py`, `test_changed.py`). Untouched files, debt gates skip → leave.
 
 - Docs (`markdown files`, `memories`) not absolute truth. Only implemented code = truth.
-
-- No code assumed correct without tests validating it.
 
 - TDD mandatory when repo already has tests (suite/framework present): failing test first (Red), minimal code to pass (Green), then refactor. Small loops only, no big unverified blocks. No test setup in repo → don't impose one unprompted.
 
@@ -41,9 +37,7 @@ applyTo: "**/*"
 
 - Task done (testing, execution, build) → delete temp dirs generated; kill non-listening background processes started (watchers, `tail -f`, runners). TCP servers: `stop_server_gate.py` enforces.
 
-- Anytime: evaluate what worth saving as permanent memory. Save only what next session needs and can't rediscover from code, Git, or CLAUDE.md — _reason_ behind decision, non-obvious invariant, user preference. Already in repo or only relevant to this conversation → don't save. Persist via `ai-memory-durable-pages` skill.
-
-- Permanent memory scope: generic info → save in `_global` (`memory_write_page` with `scope: "global"`). Project pages hold only what is specific to that project. Mixed content → split: generic part in `_global`, specific part in project. Before writing, search `_global` and update the existing page, never duplicate per project.
+- Permanent memory: anytime, evaluate what worth saving. Save only what next session needs and can't rediscover from code, Git, or CLAUDE.md: _reason_ behind decision, non-obvious invariant, user preference. Persist via `ai-memory-durable-pages` skill. Generic → `_global` (`memory_write_page` with `scope: "global"`), project-specific → project page, mixed → split. Before writing, search `_global`; update existing page, never duplicate per project.
 
 - Domain vocabulary: `GLOSSARY.md` (or `GLOSSARY-MAP.md`) exists → read before naming things, use its terms exactly. Term resolved/changed with user, or term conflicts with glossary → update via `domain-modeling` skill. No glossary yet → create it only once first term agreed with user, never from agent inference alone. Glossary holds terms only.
 
@@ -51,9 +45,7 @@ applyTo: "**/*"
 
 - Sub-agent brief: narrow scope, return shape named (findings `path:line`, no raw dumps); reviewer gets no author rationale; read-only unless implementer. Prefer existing role agent; custom agent description = trigger conditions, not capability.
 
-- Output style by consumer. Consumer = agent (prompts, skills, instructions, agent-facing files, sub-agent briefs) → maximally compact, ultracave style: keep core idea, cut everything else. Consumer = human/user → complete sentences, terms explained, length the question needs.
-
-- Plugin scope: caveman → agent-facing text only, never user replies. ponytail → production code size only; never reduces TDD, mutation testing, or mandatory lint fixes.
+- Output style by consumer. Agent (prompts, skills, instructions, agent-facing files, sub-agent briefs) → maximally compact, ultracave style: keep core idea, cut everything else; caveman applies only here. Human/user → complete sentences, terms explained, length the question needs. ponytail → production code size only; never reduces TDD, mutation testing, or mandatory lint fixes.
 
 - CLI over MCP: official binary installed + authenticated (`gh`, `acli`, `gcloud`, `glab`, `kubectl`, `aws`, etc.) → use it via shell, not equivalent MCP server. Check `command -v <bin>` first. Binary missing, unauthenticated, or lacking needed operation → fall back to MCP.
 
@@ -61,4 +53,4 @@ applyTo: "**/*"
 
 - "I don't know" allowed: uncertain or info missing → say so explicitly (e.g. "I don't have enough information to confidently assess this"). Never fill gaps with guesses.
 
-- Evidence or retract: every claim (code, docs, external sources, "works"/"done") carries source for audit — `path:line`, command output, URL, direct quote, passing test log, E2E/visual screenshot or recording. No "should work". Before reply or human review → check each claim; no source → retract it (mark removal with `[]` when editing document).
+- Evidence or retract: every claim (code, docs, external sources, "works"/"done") carries source for audit — `path:line`, command output, URL, direct quote, passing test log, E2E/visual screenshot or recording. No "should work"; no code assumed correct without tests validating it. Before reply or human review → check each claim; no source → retract it (mark removal with `[]` when editing document).

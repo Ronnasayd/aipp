@@ -5,6 +5,8 @@ applyTo: "**/*.py"
 
 ## Docstring Requirements
 
+Describe intent, not implementation.
+
 Every `FunctionDef`, `AsyncFunctionDef`, `ClassDef`, and module **must** have a Google-style docstring that includes:
 
 | Requirement       | Rule                                                       | Detail                                                                                                           |

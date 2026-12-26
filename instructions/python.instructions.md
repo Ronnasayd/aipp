@@ -43,26 +43,7 @@ def process_order(order: "Order") -> None:
     ship(order)
 ```
 
-**Docstrings on all public functions/classes** — describe intent, not implementation. Non-trivial functions document `Args`/`Returns`/`Raises` (Google style); skip for trivial one-liners:
-
-```python
-def calculate_discount(price: float, rate: float) -> float:
-    """Apply a percentage discount to a price.
-
-    Args:
-        price: Original price before discount.
-        rate: Discount rate between 0 and 1.
-
-    Returns:
-        Discounted price.
-
-    Raises:
-        ValueError: If rate is not between 0 and 1.
-    """
-    if not 0 <= rate <= 1:
-        raise ValueError(f"Expected rate in [0, 1], got {rate}")
-    return price * (1 - rate)
-```
+**Docstrings** — rules in `pydocs.instructions.md`.
 
 **Exceptions must state received value + expected shape**, so failures are debuggable without a stack-trace dive:
 

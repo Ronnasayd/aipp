@@ -5,17 +5,17 @@ applyTo: "**/*.ts, **/*.js, **/*.py, **/*.java, **/*.go, **/*.css, **/*.cpp, **/
 
 # Code Standards
 
-All code, comments, identifiers, and docs must be in **English**.
+All code, comments, identifiers, and docs must be in **English**. Exception: test names, when a test instruction sets another language.
 
 ## Naming & style — quick rules
 
-| Rule                              | ✅ Good                        | ❌ Bad                    |
-| --------------------------------- | ------------------------------ | ------------------------- |
-| camelCase for vars/funcs          | `const maxRetries = 3`         | `const MaxRetries = 3`    |
-| PascalCase for classes/interfaces | `class UserRepository {}`      | `class userRepository {}` |
-| Functions start with a verb       | `getUserById(id)`              | `userData(id)`            |
-| No magic numbers                  | `if (n >= MAX_LOGIN_ATTEMPTS)` | `if (n >= 5)`             |
-| `const`/`let` only, never `var`   | `let retryCount = 0`           | `var retryCount = 0`      |
+| Rule                                                              | ✅ Good                        | ❌ Bad                    |
+| ----------------------------------------------------------------- | ------------------------------ | ------------------------- |
+| camelCase for vars/funcs (JS/TS; other languages: own convention) | `const maxRetries = 3`         | `const MaxRetries = 3`    |
+| PascalCase for classes/interfaces                                 | `class UserRepository {}`      | `class userRepository {}` |
+| Functions start with a verb                                       | `getUserById(id)`              | `userData(id)`            |
+| No magic numbers                                                  | `if (n >= MAX_LOGIN_ATTEMPTS)` | `if (n >= 5)`             |
+| `const`/`let` only, never `var` (JS/TS)                           | `let retryCount = 0`           | `var retryCount = 0`      |
 
 ## Nesting, params, branching, size — need the shape, not just the rule
 

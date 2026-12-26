@@ -106,10 +106,7 @@ RULES: list[Rule] = [
         "name": "plan-mode-ask-user-question-grilling",
         "match": lambda payload: (
             get_by_key(payload, "hook_event_name") == "PreToolUse"
-            and (
-                get_by_key(payload, "tool_name") == "AskUserQuestion"
-                or get_by_key(payload, "tool_name") == "UserPromptSubmit"
-            )
+            and get_by_key(payload, "tool_name") == "AskUserQuestion"
             and get_by_key(payload, "permission_mode") == "plan"
         ),
         "additionalContext": (
