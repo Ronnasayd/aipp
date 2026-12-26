@@ -55,6 +55,7 @@ fi
 ########################################################################################
 mkdir -p "$HOME/$DEFAULT_FOLDER"
 link_with_backup "$SOURCE/claude/settings.json" "$HOME/$DEFAULT_FOLDER/settings.json"
+link_with_backup "$SOURCE/claude/keybindings.json" "$HOME/$DEFAULT_FOLDER/keybindings.json"
 # why: CLAUDE_CODE_PLUGIN_DIRS in settings.json points to ~/.claude/dev-mods/<mod>, independent of repo location.
 DEV_MODS_DIR="$HOME/$DEFAULT_FOLDER/dev-mods"
 mkdir -p "$DEV_MODS_DIR"

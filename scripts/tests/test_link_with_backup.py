@@ -141,6 +141,12 @@ def test_claude_installer_links_settings_through_helper():
     _assert_links_without_rm("claude.install.sh", args, dst)
 
 
+def test_claude_installer_links_keybindings_through_helper():
+    dst = "$HOME/$DEFAULT_FOLDER/keybindings.json"
+    args = f'"$SOURCE/claude/keybindings.json" "{dst}"'
+    _assert_links_without_rm("claude.install.sh", args, dst)
+
+
 def test_gemini_installer_links_settings_through_helper():
     dst = "$HOME/$DEFAULT_FOLDER/settings.json"
     args = f'"$SOURCE/gemini/settings.json" "{dst}"'

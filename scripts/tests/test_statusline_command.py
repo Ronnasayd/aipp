@@ -264,7 +264,7 @@ def test_cost_shows_max_single_request_cost(tmp_path):
         run_dir.mkdir()
         plain = re.sub(r"\x1b\[[0-9;]*m", "", run_statusline(run_dir, {}, extra=extra))
     Path(f"/tmp/claude-statusline-cost-{session}").unlink(missing_ok=True)
-    assert "(+$0.200 / " in plain
+    assert "($1.700 / +$0.200 / " in plain
     assert "\u22a4$1.000 / ↓3)" in plain
 
 

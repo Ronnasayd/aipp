@@ -488,7 +488,7 @@ if [ -n "$cost" ]; then
     cost_max=$(LC_NUMERIC=C printf "%.3f" "${max_delta:-0}")
     cost=$(LC_NUMERIC=C printf "%.3f" "$cost")
     cost_color="$C_GREEN"
-    cost_info="${SEP}${cost_color}${ICON_COST} \$$cost (+\$${cost_delta} / ${ICON_MEAN}\$${cost_avg} / ${ICON_MAX}\$${cost_max} / ↓${req_count:-0})${RESET}"
+    cost_info="${SEP}${cost_color}${ICON_COST} (\$${cost} / +\$${cost_delta} / ${ICON_MEAN}\$${cost_avg} / ${ICON_MAX}\$${cost_max} / ↓${req_count:-0})${RESET}"
 
 fi
 
