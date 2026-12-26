@@ -114,7 +114,9 @@ Scripts live in [`scripts/`](scripts) and run via
 - `utils.py` — shared helpers (logging, payload parsing, `autonomous_mode()` for `AIPP_AUTONOMOUS`) used by most scripts above.
 - `embedding_daemon.py` — SentenceTransformer daemon over a Unix socket, backing semantic-search hooks.
 - `merge_coverage.py` — merges a partial Istanbul coverage run into the project's coverage dir; used by `jest_coverage_incremental.py`.
-- `test_changed.py` — grind/lefthook test gate; runs jest or vitest on related files. Without them (e.g. Python projects) it runs no test, says so on stderr and passes.
+- `test_changed.py` — grind/lefthook test gate; runs the tests related to changed files: jest or vitest for JS/TS, the pytest of the project's `.venv`/`venv` for Python, `go test` for a Go module at the project root. A language with no runner or no related test is reported on stderr and passes.
+- `go_related_tests.py` — picks the Go packages for `test_changed.py` with `go list -test`: those whose tests depend on a changed package. Tests behind build tags are not seen.
+- `python_related_tests.py` — picks the Python tests for `test_changed.py` by following imports, file names and `conftest.py` scope. Dependencies through `subprocess` or dynamic imports are not seen.
 - `log_hooks.py` — logs every hook invocation (wired on nearly every event, with `JSON_COLORIZE=1`).
 - `secret_scan.py` — shared secret-detection logic used by `protect_files.py` (PreToolUse, deny on match), `scan_secrets_output.py` (PostToolUse, redact on match) and `secret_guard.py` (UserPromptSubmit, block on match).
 - `unused/` — retired scripts, not wired anywhere.
