@@ -21,7 +21,7 @@ const band = (bodyColumns = 150, props = {}) =>
     }
   }) as const;
 
-const QUESTION = {
+const PLAIN = {
   question: "Qual banco?",
   header: "Banco",
   multiSelect: false,
@@ -31,6 +31,14 @@ const QUESTION = {
   ]
 };
 
+const QUESTION = {
+  ...PLAIN,
+  options: PLAIN.options.map((option) => ({
+    ...option,
+    preview: option.description
+  }))
+};
+
 type Engine = {
   clock: ReturnType<typeof mock.clock>;
   passed: any[];
@@ -38,6 +46,8 @@ type Engine = {
   draft: string;
   surfaces: string[];
   ran: string[][];
+  canRun: boolean;
+  env: Record<string, string>;
   panes: any[];
   closed: string[];
   opened: Promise<void>;
@@ -56,6 +66,8 @@ function engine(on: any): Engine {
     draft: "",
     surfaces: ["terminal"],
     ran: [],
+    canRun: true,
+    env: {},
     panes: [],
     closed: [],
     opened: new Promise((resolve) => (markOpened = resolve)),
@@ -67,9 +79,11 @@ function engine(on: any): Engine {
     return { value: { code: 0, signal: null } };
   });
   on("process.run", (_: any, e: any) => {
+    if (!state.canRun) throw new Error("ENOENT");
     state.ran.push([...e.argv]);
     return { value: { exitCode: 0, stdout: "", stderr: "" } };
   });
+  on("env.get", (_: any, e: any) => ({ value: state.env[e.name] }));
   on("prompt.read", () => ({
     value: { text: state.draft, cursor: state.draft.length }
   }));
@@ -117,6 +131,16 @@ async function open($: any, beneath: Engine, columns = 150) {
     ui,
     shown: async () => (await ui.find({ type: "Markdown" }))?.props.text
   };
+}
+
+async function answerFirstOption($: any, beneath: Engine) {
+  const answer = ask($, [QUESTION]);
+  const { ui } = await open($, beneath);
+  await ui.press({ key: "opt-0" });
+  expect((await answer).result.answers).toEqual({
+    "Qual banco?": "PostgreSQL"
+  });
+  await ui.unmount();
 }
 
 const form = (...multi: boolean[]) => ({
@@ -459,7 +483,7 @@ test("the native dialog never receives a preview", async ($, on) => {
   await answer;
   await ask($, [WITH_PREVIEW, WITH_PREVIEW]);
 
-  expect(beneath.passed).toEqual([[QUESTION], [QUESTION, QUESTION]]);
+  expect(beneath.passed).toEqual([[PLAIN], [PLAIN, PLAIN]]);
 });
 
 for (const surfaces of [["vscode"], ["desktop"], []]) {
@@ -475,15 +499,7 @@ for (const surfaces of [["vscode"], ["desktop"], []]) {
 test("a phone attached to a terminal session changes nothing", async ($, on) => {
   const beneath = engine(on);
   beneath.surfaces = ["terminal", "mobile"];
-  const answer = ask($, [QUESTION]);
-  const { ui } = await open($, beneath);
-
-  await ui.press({ key: "opt-0" });
-
-  expect((await answer).result.answers).toEqual({
-    "Qual banco?": "PostgreSQL"
-  });
-  await ui.unmount();
+  await answerFirstOption($, beneath);
 });
 
 // why: the hook runs ahead of the engine's validation, so it meets input the
@@ -515,6 +531,137 @@ test("malformed questions go to the engine and lock nothing", async ($, on) => {
   beneath.interrupt();
   await answer;
 });
+
+const ALERT = ["python3", "/aipp/hooks/scripts/notify_sound.py"];
+
+test("the alert plays once, when the question is drawn", async ($, on) => {
+  const beneath = engine(on);
+  beneath.env = { AI_PROJECT_ROOT_DIR: "/aipp" };
+  const answer = ask($, [QUESTION, SECOND]);
+  await beneath.opened;
+  await beneath.clock.settle();
+  expect(beneath.ran).toEqual([]);
+
+  const { ui } = await open($, beneath);
+  await ui.press({ key: "opt-0" });
+  await beneath.clock.advance(300);
+  expect(beneath.ran).toEqual([ALERT]);
+
+  beneath.interrupt();
+  await answer;
+  await ui.unmount();
+});
+
+// why: there the settings hook plays it, so a second one would overlap.
+test("a question handed over undrawn plays no alert", async ($, on) => {
+  const beneath = engine(on);
+  beneath.env = { AI_PROJECT_ROOT_DIR: "/aipp" };
+  const answer = ask($, [QUESTION]);
+  await beneath.opened;
+  await beneath.clock.settle();
+  const ui = await $.ui.mount(band(150, { isCollapsed: true }));
+
+  expect((await answer).result).toBe("native");
+  expect(beneath.ran).toEqual([]);
+  await ui.unmount();
+});
+
+test("an alert that fails leaves the question open", async ($, on) => {
+  const beneath = engine(on);
+  beneath.env = { AI_PROJECT_ROOT_DIR: "/aipp" };
+  beneath.canRun = false;
+  const answer = ask($, [QUESTION]);
+  const { ui } = await open($, beneath);
+
+  await ui.press({ key: "opt-1" });
+
+  expect((await answer).result.answers).toEqual({ "Qual banco?": "SQLite" });
+  await ui.unmount();
+});
+
+for (const value of ["1", " 1 "]) {
+  test(`an autonomous session asks natively (${value})`, async ($, on) => {
+    const beneath = engine(on);
+    beneath.env = { AIPP_AUTONOMOUS: value, AI_PROJECT_ROOT_DIR: "/aipp" };
+    beneath.interrupt();
+
+    expect((await ask($, [WITH_PREVIEW])).result).toBe("native");
+    expect(beneath.passed).toEqual([[PLAIN]]);
+    // why: a format refusal would have Claude ask again, not stop asking.
+    expect((await ask($, [PLAIN])).result).toBe("native");
+    expect(beneath.ran).toEqual([]);
+  });
+}
+
+test("AIPP_AUTONOMOUS=0 still draws the question", async ($, on) => {
+  const beneath = engine(on);
+  beneath.env = { AIPP_AUTONOMOUS: "0" };
+  await answerFirstOption($, beneath);
+});
+
+const labelled = (label: string) => ({
+  ...QUESTION,
+  options: [{ ...QUESTION.options[0]!, label }, QUESTION.options[1]!]
+});
+
+for (const [name, asked, reason] of [
+  ["a long header", { ...QUESTION, header: "Treze letras!" }, /header/],
+  ["a long label", labelled("um dois três quatro cinco seis"), /label/],
+  ["no preview", PLAIN, /preview/],
+  [
+    "a blank preview",
+    {
+      ...QUESTION,
+      options: [QUESTION.options[0]!, { ...PLAIN.options[1]!, preview: " " }]
+    },
+    /preview/
+  ],
+  [
+    "a code reference",
+    { ...QUESTION, question: "Mudar src/db.ts:12?" },
+    /src\/db\.ts:12/
+  ]
+] as const) {
+  test(`a question with ${name} is refused unseen`, async ($, on) => {
+    const beneath = engine(on);
+    // why: the interruption ends a question wrongly opened, so a miss fails fast.
+    beneath.interrupt();
+
+    expect((await ask($, [SECOND, asked])).deny).toMatch(reason);
+    expect(beneath.native).toBe(0);
+  });
+}
+
+test("one refusal names every problem", async ($, on) => {
+  const beneath = engine(on);
+  beneath.interrupt();
+  const asked = { ...PLAIN, header: "Treze letras!", question: "Ver a.py:3?" };
+
+  const { deny } = await ask($, [asked]);
+
+  for (const part of [/header/, /preview/, /a\.py:3/]) {
+    expect(deny).toMatch(part);
+  }
+});
+
+for (const [name, asked] of [
+  ["a header of 12", { ...QUESTION, header: "Doze letras!" }],
+  ["a label of five words", labelled(" um dois três quatro  cinco ")],
+  ["a multi-select without previews", { ...PLAIN, multiSelect: true }],
+  ["a host and port", { ...QUESTION, question: "Usar db.internal:5432?" }],
+  ["a file without a line", { ...QUESTION, question: "Mudar src/db.ts?" }]
+] as const) {
+  test(`${name} is asked`, async ($, on) => {
+    const beneath = engine(on);
+    const answer = ask($, [asked]);
+    const { ui, shown } = await open($, beneath);
+    expect(await shown()).toBe("**Servidor** dedicado");
+
+    beneath.interrupt();
+    await answer;
+    await ui.unmount();
+  });
+}
 
 const pane = (columns = 150) =>
   ({

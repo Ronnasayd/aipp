@@ -20,6 +20,8 @@ import {
   pressRow
 } from "./form";
 import type { Outcome } from "./form";
+import { refusalOf } from "./lint";
+import type { SentOption } from "./lint";
 
 const SIDE_BY_SIDE_COLUMNS = 120;
 const FRAME_COLUMNS = 4;
@@ -69,9 +71,6 @@ const ask = atom({ plugin: "ask-preview", key: "ask" } as const, EMPTY, {
   shape: "ask-3"
 });
 
-// why: Claude Code 2.1.355 dropped `preview` from the tool's types, yet a hook
-// still receives it, ahead of the validation that refuses the call.
-type SentOption = { label: string; description: string; preview?: string };
 /**
  * Rewrites editor links so that `Markdown` draws them as links.
  * @param text - The option's markdown.
@@ -92,6 +91,16 @@ async function openLink($: EngineInterface, href: string): Promise<void> {
     .run(["xdg-open", target])
     .catch(() => $.process.run(["open", target]))
     .catch(() => $.ui.toast(`Não foi possível abrir ${target}`));
+}
+
+/**
+ * Plays the alert sound; the settings hook does so only for a call passed on.
+ * @param $ - The engine interface.
+ */
+async function playAlert($: EngineInterface): Promise<void> {
+  const root = await $.env.get("AI_PROJECT_ROOT_DIR");
+  if (!root) return;
+  await $.process.run(["python3", `${root}/hooks/scripts/notify_sound.py`]);
 }
 
 /**
@@ -168,7 +177,7 @@ export function rowLabels(form: AskState): string[] {
 let form: AskState | undefined;
 let settle: (outcome: Outcome | "native") => void = () => {};
 let isListening = true;
-let markDrawn = () => {};
+let markDrawn: (isShown: boolean) => void = () => {};
 let bandId = "";
 let isBandFocused = false;
 let isExpanded = false;
@@ -506,11 +515,19 @@ export const register: Register = (on) => {
     // there the call goes on untouched; a terminal session lists itself first.
     if ((await $.session.surfaces())[0] !== "terminal") return next(e);
     const askNatively = () => next(withoutPreviews(e));
+    // why: a call passed on reaches the settings hook that refuses questions in
+    // an autonomous session; one answered here never does.
+    const autonomous = await $.env.get("AIPP_AUTONOMOUS");
+    if (autonomous?.trim() === "1") return askNatively();
 
     const texts = new Set(e.questions.map(({ question }) => question));
     const isDrawable = e.questions.every(
       ({ options }) => options.length > 0 && options.length <= MAX_OPTIONS
     );
+    // why: a settings PreToolUse hook cannot check this: it never runs for a
+    // question answered here, and one passed on has lost its previews.
+    const refusal = isDrawable ? refusalOf(e.questions) : undefined;
+    if (refusal) return { deny: refusal };
     // why: answers are keyed by the question's text, so a repeated one is lost.
     if (
       texts.size === 0 ||
@@ -538,9 +555,7 @@ export const register: Register = (on) => {
     const settled = new Promise<Outcome | "native">(
       (resolve) => (settle = resolve)
     );
-    const drawn = new Promise<true>(
-      (resolve) => (markDrawn = () => resolve(true))
-    );
+    const drawn = new Promise<boolean>((resolve) => (markDrawn = resolve));
     isListening = true;
     form = { questions, tab: 0, submitFocused: 0 };
     // hazard: a hook has 10 s of its own time and only a `$` call in flight
@@ -561,7 +576,10 @@ export const register: Register = (on) => {
         ended.then(() => false),
         $.clock.sleep(DRAW_TIMEOUT_MS).then(() => false)
       ]);
-      if (isDrawn) outcome = await Promise.race([settled, ended]);
+      if (isDrawn) {
+        void playAlert($).catch(() => undefined);
+        outcome = await Promise.race([settled, ended]);
+      }
       answers = answersOf(form);
     } finally {
       form = undefined;
@@ -642,12 +660,12 @@ export const register: Register = (on) => {
     if (!form || state.questions.length === 0) return next(e);
     if (e.props.hasSurvey || e.props.isCollapsed) {
       settle("native");
-      markDrawn();
+      markDrawn(false);
       return next(e);
     }
     bandId = e.requestId;
     isBandFocused = e.props.isFocused === true;
-    markDrawn();
+    markDrawn(true);
 
     const ui = $.ui.resolve(e);
     const { Box, Button } = ui;
