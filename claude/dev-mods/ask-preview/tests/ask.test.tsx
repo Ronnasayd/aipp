@@ -995,3 +995,16 @@ test("a prompt from the phone asks natively until one from the terminal", async 
   await submit("composer");
   await answerFirstOption($, beneath);
 });
+
+test("after a phone prompt the state tells the questions are native", async ($, on) => {
+  const { command, submit } = await remote($, on);
+
+  await submit("bridge");
+  for (const args of ["", "on"]) {
+    expect(await command(args)).toContain("último prompt veio do celular");
+  }
+  expect(await command("off")).toContain("desligado");
+
+  await submit("composer");
+  expect(await command("on")).toContain("aparecem no terminal");
+});

@@ -548,10 +548,15 @@ export const register: Register = (on) => {
         return { text: "Não foi possível gravar a mudança. Tente de novo." };
       }
     }
+    if (!(await isEnabled($))) {
+      return {
+        text: "ask-preview está desligado: as perguntas usam o diálogo nativo, que também chega ao celular. Use /ask-preview on para religar."
+      };
+    }
     return {
-      text: (await isEnabled($))
-        ? "ask-preview está ligado: as perguntas aparecem no terminal, com a explicação. Use /ask-preview off para respondê-las no celular."
-        : "ask-preview está desligado: as perguntas usam o diálogo nativo, que também chega ao celular. Use /ask-preview on para religar."
+      text: isFromPhone
+        ? "ask-preview está ligado, mas o último prompt veio do celular: as perguntas usam o diálogo nativo até o próximo prompt no terminal."
+        : "ask-preview está ligado: as perguntas aparecem no terminal, com a explicação. Use /ask-preview off para respondê-las no celular."
     };
   });
 
