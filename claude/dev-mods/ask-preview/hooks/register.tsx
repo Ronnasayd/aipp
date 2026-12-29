@@ -65,6 +65,8 @@ const KEYS = [
   "pageup",
   "pagedown"
 ] as const;
+const COMMAND = "ask-preview";
+const ENABLED_KEY = "enabled";
 const EMPTY: AskState = { questions: [], tab: 0, submitFocused: 0 };
 
 const ask = atom({ plugin: "ask-preview", key: "ask" } as const, EMPTY, {
@@ -101,6 +103,17 @@ async function playAlert($: EngineInterface): Promise<void> {
   const root = await $.env.get("AI_PROJECT_ROOT_DIR");
   if (!root) return;
   await $.process.run(["python3", `${root}/hooks/scripts/notify_sound.py`]);
+}
+
+/**
+ * Tells whether the mod draws the questions, as last set by the command.
+ * @param $ - The engine interface.
+ * @returns False once switched off, in this session or another.
+ */
+async function isEnabled($: EngineInterface): Promise<boolean> {
+  // why: read on every question, so one command reaches the sessions already open.
+  const stored = await $.store.get(ENABLED_KEY).catch(() => undefined);
+  return stored !== false;
 }
 
 /**
@@ -183,6 +196,7 @@ let isBandFocused = false;
 let isExpanded = false;
 let wasFull = false;
 let turnId: string | undefined;
+let isFromPhone = false;
 
 /**
  * Draws the form, with the focus or a new tab's top in view.
@@ -505,6 +519,52 @@ function drawForm(
 }
 
 export const register: Register = (on) => {
+  on("session.start", async ($, e, next) => {
+    const started = await next(e);
+    try {
+      await $.command.register({
+        name: COMMAND,
+        description:
+          "Perguntas com explicação no terminal: on, ou off para respondê-las no celular",
+        argumentHint: "[on | off]",
+        // why: an open question holds the turn, and `off` has to get past it.
+        immediate: true
+      });
+    } catch {
+      // why: another mod may own the name; the questions work without the command.
+    }
+    return started;
+  });
+
+  on("command.run", { command: COMMAND }, async ($, e) => {
+    const word = e.args.trim().toLowerCase();
+    if (word === "on" || word === "off") {
+      const isStored = await $.store.set(ENABLED_KEY, word === "on").then(
+        () => true,
+        () => false
+      );
+      if (word === "off") settle("native");
+      if (!isStored) {
+        return { text: "Não foi possível gravar a mudança. Tente de novo." };
+      }
+    }
+    return {
+      text: (await isEnabled($))
+        ? "ask-preview está ligado: as perguntas aparecem no terminal, com a explicação. Use /ask-preview off para respondê-las no celular."
+        : "ask-preview está desligado: as perguntas usam o diálogo nativo, que também chega ao celular. Use /ask-preview on para religar."
+    };
+  });
+
+  // why: the phone draws no mod, so what it asked for is answered in the native
+  // dialog. Other origins, such as a notification, do not tell where the person is.
+  on("prompt.submit", ($, e, next) => {
+    const { kind } = e.origin;
+    if (kind === "bridge" || kind === "composer") {
+      isFromPhone = kind === "bridge";
+    }
+    return next(e);
+  });
+
   on("turn.start", ($, e, next) => {
     if (e.agentId === undefined) turnId = e.turnId;
     return next(e);
@@ -519,6 +579,7 @@ export const register: Register = (on) => {
     // an autonomous session; one answered here never does.
     const autonomous = await $.env.get("AIPP_AUTONOMOUS");
     if (autonomous?.trim() === "1") return askNatively();
+    if (isFromPhone || !(await isEnabled($))) return askNatively();
 
     const texts = new Set(e.questions.map(({ question }) => question));
     const isDrawable = e.questions.every(

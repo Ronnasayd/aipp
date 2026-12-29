@@ -1,6 +1,6 @@
 {
   "name": "ask-preview",
   "version": "0.1.0",
-  "description": "Mostra as perguntas do Claude acima do prompt, em abas, com a explicação em Markdown da opção em foco, e recusa as que fogem do formato do AGENTS.md.",
+  "description": "Mostra as perguntas do Claude acima do prompt, em abas, com a explicação em Markdown da opção em foco, e recusa as que fogem do formato do AGENTS.md. /ask-preview off volta ao diálogo nativo, que chega ao celular.",
   "types": "./types/index.d.ts"
 }

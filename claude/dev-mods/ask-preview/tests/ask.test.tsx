@@ -899,3 +899,99 @@ test("a question never expanded closes no pane", async ($, on) => {
   expect(beneath.closed).toEqual([]);
   await ui.unmount();
 });
+
+// why: the store file is shared by every session, so one mock stands for it.
+async function remote(
+  $: any,
+  on: any,
+  stored: Record<string, unknown> | "locked" = {}
+) {
+  const beneath = engine(on);
+  if (stored === "locked") {
+    on("store.get", () => ({ value: undefined }));
+    on("store.set", () => {
+      throw new Error("locked");
+    });
+  } else mock.store(on, stored);
+  on("session.start", () => ({ cwd: "/work" }));
+  on("command.register", () => ({ value: undefined }));
+  on("prompt.submit", (_: any, e: any) => ({ text: e.text }));
+  await $.session.start({
+    surface: "terminal",
+    isInteractive: true,
+    cwd: "/work"
+  });
+  return {
+    beneath,
+    command: async (args: string): Promise<string> =>
+      (await $.command.run({ command: "ask-preview", args })).text,
+    submit: (kind: string) =>
+      $.prompt.submit({ text: "oi", wait: false, origin: { kind } })
+  };
+}
+
+test("/ask-preview off asks natively and on draws again", async ($, on) => {
+  const { beneath, command } = await remote($, on);
+
+  expect(await command(" OFF ")).toContain("desligado");
+  expect((await ask($, [WITH_PREVIEW])).result).toBe("native");
+  // why: switched off, the format rules rest too, as in an autonomous session.
+  expect((await ask($, [PLAIN])).result).toBe("native");
+  expect(beneath.passed).toEqual([[PLAIN], [PLAIN]]);
+
+  expect(await command("on")).toContain("está ligado");
+  await answerFirstOption($, beneath);
+});
+
+test("off is read from what another session stored", async ($, on) => {
+  const { command } = await remote($, on, { enabled: false });
+
+  expect((await ask($, [WITH_PREVIEW])).result).toBe("native");
+  expect(await command("")).toContain("desligado");
+});
+
+for (const args of ["", "talvez"]) {
+  test(`/ask-preview "${args}" tells the state and changes nothing`, async ($, on) => {
+    const { beneath, command } = await remote($, on);
+
+    expect(await command(args)).toContain("está ligado");
+    await answerFirstOption($, beneath);
+  });
+}
+
+test("off hands the open question to the native dialog", async ($, on) => {
+  const { beneath, command } = await remote($, on);
+  const answer = ask($, [WITH_PREVIEW]);
+  const { ui } = await open($, beneath);
+  await command("on");
+  expect(beneath.native).toBe(0);
+  await command("off");
+
+  expect((await answer).result).toBe("native");
+  expect(beneath.passed).toEqual([[PLAIN]]);
+  await ui.unmount();
+});
+
+test("off frees the open question even when it cannot be stored", async ($, on) => {
+  const { beneath, command } = await remote($, on, "locked");
+  const answer = ask($, [WITH_PREVIEW]);
+  const { ui } = await open($, beneath);
+
+  expect(await command("off")).toContain("Não foi possível gravar");
+  expect((await answer).result).toBe("native");
+  await ui.unmount();
+});
+
+test("a prompt from the phone asks natively until one from the terminal", async ($, on) => {
+  const { beneath, submit } = await remote($, on);
+
+  await submit("bridge");
+  expect((await ask($, [WITH_PREVIEW])).result).toBe("native");
+  // why: a notification says nothing about where the person is.
+  await submit("task-notification");
+  expect((await ask($, [WITH_PREVIEW])).result).toBe("native");
+  expect(beneath.passed).toEqual([[PLAIN], [PLAIN]]);
+
+  await submit("composer");
+  await answerFirstOption($, beneath);
+});
