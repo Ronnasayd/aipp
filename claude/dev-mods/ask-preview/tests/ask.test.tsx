@@ -632,6 +632,35 @@ for (const [name, asked, reason] of [
   });
 }
 
+const asker = {
+  name: "asker",
+  register: (on: any) => {
+    on("turn.complete", async ($: any) => ({
+      text: await $.ui.ask("Ligar o MCP aipp:github?", ["Sim", "Não"])
+    }));
+  }
+};
+
+// why: `$.ui.ask` cannot send a preview, and the asking mod takes a refusal
+// for a dismissal, so the person would have said no without being asked.
+test(
+  "a question another mod asks is drawn without previews",
+  { plugins: [asker] },
+  async ($, on) => {
+    const beneath = engine(on);
+    const answer = $.turn.complete({ turnId: "t1", answer: "ok" } as never);
+    // why: a refused question never opens, so its error must end the wait.
+    await Promise.race([beneath.opened, answer]);
+    const { ui } = await open($, beneath);
+
+    await ui.press({ key: "opt-0" });
+
+    expect(((await answer) as any).text).toBe("Sim");
+    expect(beneath.native).toBe(0);
+    await ui.unmount();
+  }
+);
+
 test("one refusal names every problem", async ($, on) => {
   const beneath = engine(on);
   beneath.interrupt();

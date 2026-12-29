@@ -592,7 +592,10 @@ export const register: Register = (on) => {
     );
     // why: a settings PreToolUse hook cannot check this: it never runs for a
     // question answered here, and one passed on has lost its previews.
-    const refusal = isDrawable ? refusalOf(e.questions) : undefined;
+    // The rules bind Claude alone: $.ui.ask gives other mods no preview to send.
+    const isFromClaude = next.origin.plugin === "engine";
+    const refusal =
+      isFromClaude && isDrawable ? refusalOf(e.questions) : undefined;
     if (refusal) return { deny: refusal };
     // why: answers are keyed by the question's text, so a repeated one is lost.
     if (
