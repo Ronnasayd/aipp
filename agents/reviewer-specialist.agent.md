@@ -1,7 +1,6 @@
 ---
 name: reviewer-specialist
 description: Independent read-only reviewer of diffs, test coverage, security, and specs (PRD, task spec, design) against the real code; returns severity-ranked findings. Use after implementation or before approval, when the author must not be the verifier; run several in parallel with different focuses. Do not use to implement or refactor (developer-specialist) or to test the running app (qa-specialist).
-disallowedTools: Write, Edit, NotebookEdit
 effort: high
 color: purple
 ---
