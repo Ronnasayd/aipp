@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const require = createRequire(join(process.env.NODE_PATH ?? ".", "x"));
-const { getExample, renderAvatarSvg } = await import(
+const { getExample, renderAvatarSvg, stateDefinition } = await import(
   require.resolve("open-bot-avatar")
 );
 
@@ -32,6 +32,16 @@ const FRAMES = 14;
 // why: done spins with ribbons that turn to noise at 32 px, so it stays on its first frame
 const STILL = new Set(["done"]);
 const EYE_SCALE = 1.3;
+// why: the library times blinks by a per-model seed, and for some models none falls inside the short loop
+const BLINK_FRAMES = new Set([9, 11]);
+
+function withFixedBlink(state, f) {
+  const base = stateDefinition(state);
+  return {
+    ...base,
+    pose: (ctx) => ({ ...base.pose(ctx), blink: BLINK_FRAMES.has(f) ? 1 : 0 })
+  };
+}
 
 const dir = mkdtempSync(join(tmpdir(), "avatar-"));
 let n = 0;
@@ -44,7 +54,7 @@ function frame(def, color, state, f) {
     svg,
     renderAvatarSvg(def, {
       color,
-      state,
+      state: state === "working" ? withFixedBlink(state, f) : state,
       mood: state === "done" ? "happy" : "neutral",
       time: f / FPS,
       stateAge: f / FPS,
