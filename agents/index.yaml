@@ -16,6 +16,17 @@ agents:
     Do not use to create or update tickets (main thread), to break a spec into tasks
     or plan work (planner-specialist), or to review code (reviewer-specialist).
 - name:
+  - debugger-specialist.agent.md
+  description: Finds the root cause of a failure whose cause is unknown (bug,
+    crash, flaky test, performance regression, unexpected output) by reproducing
+    it and reading code, logs and history, and returns the proven cause with a
+    proposed fix, without changing project files. Use when the cause is not
+    obvious, a previous fix did not hold, or logs, traces and repeated runs
+    would flood the main context. Do not use when the cause is already known and
+    only the fix is missing (developer-specialist), to locate code
+    (explorer-specialist), to look for bugs in a diff (reviewer-specialist), or
+    to verify a running app before release (qa-specialist).
+- name:
   - design-specialist.agent.md
   description: Implements or fixes UI visuals (layout, spacing, typography, color,
     tokens, responsive states, accessibility) in code or Figma using only the project's
@@ -50,9 +61,9 @@ agents:
     (reviewer-specialist).
 - name:
   - reviewer-specialist.agent.md
-  description: Independent read-only reviewer of diffs, test coverage, security, and
-    specs (PRD, task spec, design) against the real code; returns severity-ranked
-    findings. Use after implementation or before approval, when the author must not
+  description: Independent reviewer of diffs, test coverage, security, and specs
+    (PRD, task spec, design) against the real code; returns severity-ranked findings
+    and never changes the work under review, writing at most a report file. Use after implementation or before approval, when the author must not
     be the verifier; run several in parallel with different focuses. Do not use to
     implement or refactor (developer-specialist) or to test the running app (qa-specialist).
 - name:

@@ -1,6 +1,7 @@
 {
   "agents": {
     "data-specialist.agent.md": true,
+    "debugger-specialist.agent.md": true,
     "design-specialist.agent.md": true,
     "developer-specialist.agent.md": true,
     "devops-specialist.agent.md": true,
