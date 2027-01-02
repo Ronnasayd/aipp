@@ -349,9 +349,16 @@ const onBand =
     healBand($);
   };
 
+// why: module variables, not atoms: a question never outlives a mod reload.
+let pendingAsks = 0;
+let reopenAfterAsk = false;
+
 // why: the dock never narrows below 24 columns, so collapsing closes the pane
 // outright and leaves the reopen button in the band above the prompt.
 async function setCollapsed($: EngineInterface, collapsed: boolean) {
+  // invariant: any toggle (press, command, /clear) outranks the reopen a
+  // pending question booked; the question hook books it after this runs.
+  reopenAfterAsk = false;
   await update($, isCollapsed, () => collapsed);
   await update($, isOpen, () => !collapsed);
   if (collapsed) {
@@ -362,6 +369,33 @@ async function setCollapsed($: EngineInterface, collapsed: boolean) {
   // more than any screen has opens it at that maximum.
   await $.ui.open({ id: PANE, title: "Tool calls", columns: DOCK_MAX_COLUMNS });
   scrollToEnd($);
+}
+
+const findPane = async ($: EngineInterface) =>
+  (await $.ui.panes()).find((pane) => pane.id === PANE);
+
+/**
+ * Collapses the pane when a question starts, if it is up.
+ * @param $ - The engine interface.
+ */
+async function minimizeForAsk($: EngineInterface): Promise<void> {
+  // why: the pane's own close mark leaves `isOpen` true; the engine's list is
+  // what tells a pane the person already closed.
+  if (!(await findPane($))) return;
+  await setCollapsed($, true);
+  reopenAfterAsk = true;
+}
+
+/**
+ * Reopens the pane a question collapsed, once no question is pending.
+ * @param $ - The engine interface.
+ */
+async function restoreAfterAsk($: EngineInterface): Promise<void> {
+  if (pendingAsks > 0 || !reopenAfterAsk) return;
+  await setCollapsed($, false);
+  // why: reopened by a hook, not a press, a pane on a narrow terminal waits
+  // undrawn; collapse again so the band keeps the expand button.
+  if (!(await findPane($))?.isPlaced) await setCollapsed($, true);
 }
 
 export const register: Register = (on) => {
@@ -399,6 +433,18 @@ export const register: Register = (on) => {
       return next(e);
     }
   );
+
+  on("tool.call", { tool: "AskUserQuestion" }, async ($, e, next) => {
+    pendingAsks++;
+    try {
+      // why: a pane that fails to close or open must not cost the question.
+      await minimizeForAsk($).catch(() => {});
+      return await next(e);
+    } finally {
+      pendingAsks--;
+      await restoreAfterAsk($).catch(() => {});
+    }
+  });
 
   on("tool.call", async ($, e, next) => {
     const record: ToolCallRecord = {
@@ -790,8 +836,9 @@ export const register: Register = (on) => {
     // invariant: newest cards win the char budget; older ones collapse to a note.
     let budget = PANE_CHARS_BUDGET;
     let firstShown = sorted.length;
-    while (firstShown > 0 && budget - sorted[firstShown - 1].chars >= 0) {
-      budget -= sorted[firstShown - 1].chars;
+    for (const { chars } of sorted.toReversed()) {
+      if (budget < chars) break;
+      budget -= chars;
       firstShown--;
     }
     const items = sorted.slice(firstShown);

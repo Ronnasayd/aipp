@@ -43,6 +43,17 @@
   (`ui.press: no Button of tool-history is held under handle …`). Nothing
   redraws the band mid-turn, so clicks died until the turn ended.
 
+## Minimized during a question
+
+- `AskUserQuestion` call starts with the pane up → pane collapses; reopens
+  when the last pending question ends (answered, refused or interrupted).
+  `tests/ask-minimize.test.tsx` asserts this.
+- Any toggle meanwhile (button, command, `/clear`) cancels the reopen.
+- Reopen is unasked: below the engine's width floor (110 columns once opened
+  by the person, else 144) the pane stays collapsed with the expand button.
+- Needs `tool-history` before `ask-preview` in `CLAUDE_CODE_PLUGIN_DIRS`:
+  `ask-preview` answers without `next`, hiding the call from later mods.
+
 ## Errors tab (🚨)
 
 - Fourth tab lists only tool calls whose result has `isError`; no messages.
