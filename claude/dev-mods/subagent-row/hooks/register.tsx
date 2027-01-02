@@ -4,7 +4,13 @@ import type {
   Register,
   ThemeKey
 } from "claude-code";
-import { AVATARS, AVATAR_FPS, type AvatarState } from "./avatars";
+import {
+  AVATAR_FPS,
+  AVATAR_LOOP,
+  avatarFor,
+  type AvatarState,
+  type Frames
+} from "./avatars";
 
 const ICON = {
   effort: "",
@@ -125,11 +131,14 @@ const AVATAR_STATE: Record<AgentInfo["status"], AvatarState> = {
   idle: "waiting"
 };
 
-type Frames = Record<AvatarState, readonly string[]>;
-type Anim = { frames: Frames; state: AvatarState; frame: number };
+type Anim = { frames: Frames; state: AvatarState; tick: number };
 
-export function avatarFor(type: string): Frames {
-  return AVATARS[type] ?? AVATARS.default!;
+// why: replaying each 1.5 s loop makes an expression last 3 s without doubling the packs
+const LOOP_PLAYS = 2;
+
+function frameAt(frames: readonly string[], tick: number): string {
+  const loop = Math.floor(tick / (AVATAR_LOOP * LOOP_PLAYS));
+  return frames[(loop * AVATAR_LOOP + (tick % AVATAR_LOOP)) % frames.length]!;
 }
 
 // why: one timer per mounted row; module variables reset on reload, which drops stale timers with the old copy
@@ -144,26 +153,20 @@ function animate(
   const cur = anims.get(requestId);
   if (cur) {
     if (cur.state !== state || cur.frames !== frames)
-      Object.assign(cur, { frames, state, frame: 0 });
+      Object.assign(cur, { frames, state, tick: 0 });
     return;
   }
-  // why: a one-frame state has nothing to advance; arming would churn a timer per render
-  if (frames[state].length < 2) return;
-  const anim: Anim = { frames, state, frame: 0 };
+  const anim: Anim = { frames, state, tick: 0 };
   anims.set(requestId, anim);
   const timer = $.clock.every(Math.round(1000 / AVATAR_FPS), async () => {
-    const frames = anim.frames[anim.state];
-    const res =
-      frames.length < 2
-        ? { deny: "still" }
-        : await $.ui.blit({
-            requestId,
-            key: "avatar",
-            source: {
-              png: frames[(anim.frame = (anim.frame + 1) % frames.length)]!
-            }
-          });
-    // invariant: a still state, a gone row or a row drawing its alt stops the timer; the next render re-arms it
+    const res = await $.ui.blit({
+      requestId,
+      key: "avatar",
+      source: {
+        png: frameAt(anim.frames[anim.state], ++anim.tick)
+      }
+    });
+    // invariant: a gone row or a row drawing its alt stops the timer; the next render re-arms it
     if ("deny" in res) {
       timer.cancel();
       anims.delete(requestId);
@@ -173,27 +176,30 @@ function animate(
 
 export const register: Register = (on) => {
   // why: replaces the engine's row body; elapsed is computed per render because the engine re-asks the row every ~5s and on status change
-  on("ui.render", { component: "AgentRow" }, ($, e) => {
+  on("ui.render", { component: "AgentRow" }, async ($, e) => {
     const { Box, Text, Image } = $.ui.resolve(e);
     const state = AVATAR_STATE[e.props.status] ?? "waiting";
-    const frames = avatarFor(e.props.type);
+    // why: pictures draw only on the terminal; the desktop row keeps words alone
+    const isTerminal = e.surface === "terminal";
+    const frames = isTerminal ? await avatarFor($, e.props.type) : undefined;
     const anim = anims.get(e.requestId);
-    if (e.surface === "terminal") animate($, e.requestId, frames, state);
+    if (frames) animate($, e.requestId, frames, state);
     return (
       <Box>
-        {/* why: pictures draw only on the terminal; the desktop row keeps words alone */}
-        {e.surface === "terminal" ? (
+        {frames ? (
           <Image
             key="avatar"
             source={{
-              png: frames[state][anim?.state === state ? anim.frame : 0]!
+              png: frameAt(frames[state], anim?.state === state ? anim.tick : 0)
             }}
             columns={2}
             rows={1}
             alt="●"
           />
+        ) : isTerminal ? (
+          <Text>●</Text>
         ) : null}
-        {e.surface === "terminal" ? <Text> </Text> : null}
+        {isTerminal ? <Text> </Text> : null}
         {segments(e.props, Date.now()).map((s, i) => (
           <Text key={`s${i}`} color={s.color}>
             {s.text}
