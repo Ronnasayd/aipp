@@ -705,6 +705,27 @@
     "skill_md": "git-guide/SKILL.md",
     "files": []
   },
+  "godot-4-best-practices": {
+    "skill_md": "godot-4-best-practices/SKILL.md",
+    "files": [
+      "chapters/ch01-solid-principles.md",
+      "chapters/ch02-scenes-vs-scripts.md",
+      "chapters/ch03-organizing-scenes.md",
+      "chapters/ch04-when-not-to-use-nodes.md",
+      "chapters/ch05-autoloads-and-singletons.md",
+      "chapters/ch06-event-driven-patterns.md",
+      "chapters/ch07-state-strategy-patterns.md",
+      "chapters/ch08-component-based-systems.md",
+      "chapters/ch09-factory-builder-patterns.md",
+      "chapters/ch10-command-service-patterns.md",
+      "chapters/ch11-data-driven-design.md",
+      "chapters/ch12-structuring-gameplay-logic.md",
+      "cheatsheet.md",
+      "glossary.md",
+      "patterns.md",
+      "provenance.json"
+    ]
+  },
   "golang-style-guide": {
     "skill_md": "golang/golang-style-guide/SKILL.md",
     "files": []

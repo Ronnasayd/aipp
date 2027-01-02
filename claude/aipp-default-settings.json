@@ -145,6 +145,7 @@
     "generate-docs": true,
     "generate-pr-description": true,
     "git-guide": false,
+    "godot-4-best-practices": false,
     "golang:golang-style-guide": false,
     "handling-large-files": false,
     "image-mockup-recreator": false,

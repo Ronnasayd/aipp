@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "book-to-skill",
+    "version": "2.2.0"
+  },
+  "generated_on": "2027-01-02",
+  "extraction_mode": "technical",
+  "total_sources": 1,
+  "sources": [
+    {
+      "filename": "godot5-best-pratices.pdf",
+      "sha256": "1deee76bcac097793000df6e414849b3669e65b2a9c879df8ad226df6a9737c9",
+      "format": "pdf",
+      "extraction_method": "pdftotext"
+    }
+  ]
+}

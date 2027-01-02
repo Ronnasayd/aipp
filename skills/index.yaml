@@ -264,6 +264,12 @@ skills:
     Use when a team needs a structured path through framing, interviews, synthesis,
     and experiments.
 - name:
+  - godot-4-best-practices
+  description: Knowledge base from "Godot 4 Best Practices" by Robert Henning. Use
+    when applying Henning's architecture practices in Godot 4 (SOLID, scenes vs scripts,
+    signals and autoloads, state/strategy/component/factory/command patterns, data-driven
+    design), reviewing GDScript structure, or studying the book.
+- name:
   - python-style-guide
   description: Coding conventions and best practices for Python based on the Google
     Python Style Guide, emphasizing readability, explicitness, consistent naming,

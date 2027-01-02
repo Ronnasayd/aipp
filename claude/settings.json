@@ -68,7 +68,6 @@
       "Bash(jest:*)",
       "Bash(chmod:*)"
     ],
-    "ask": ["Bash(git restore:*)", "Bash(gh pr merge:*)"],
     "deny": [
       "Bash(del:*)",
       "Bash(sudo:*)",
@@ -138,6 +137,7 @@
       "mcp__plugin_rag-rat_rag-rat__dream",
       "mcp__plugin_rag-rat_rag-rat__dream_review"
     ],
+    "ask": ["Bash(git restore:*)", "Bash(gh pr merge:*)"],
     "defaultMode": "bypassPermissions"
   },
   "model": "opus",
